@@ -107,7 +107,7 @@ jobs:
           - platform: windows
             os: windows-latest
           - platform: macos
-            os: macos-latest
+            os: macos-14
           - platform: linux
             os: ubuntu-24.04
 
