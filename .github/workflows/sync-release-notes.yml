@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MPL-2.0
+# Keeps published GitHub Release notes synchronized with CHANGELOG.md using
+# tools/format_release_notes.py (changes only + compact links to permanent guides).
+name: Sync release notes from CHANGELOG
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'CHANGELOG.md'
+      - 'tools/format_release_notes.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tron-sync-release-notes
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Sync published releases with CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, str(Path("tools").resolve()))
+          import format_release_notes as frn
+
+          repo = os.environ["GH_REPO"]
+          raw = subprocess.check_output(
+              ["gh", "api", f"repos/{repo}/releases?per_page=30"],
+              text=True,
+          )
+          releases = json.loads(raw)
+
+          for rel in releases:
+              if rel.get("draft"):
+                  continue
+              tag = rel.get("tag_name", "")
+              if not tag:
+                  continue
+              if frn.extract_changelog_section("CHANGELOG.md", tag) is None:
+                  print(f"skip      {tag} (not in CHANGELOG.md)")
+                  continue
+              assets = rel.get("assets") or []
+              has_vst = any(
+                  a.get("name", "").startswith("THE-GRID-VST-")
+                  and a.get("name", "").endswith(".zip")
+                  for a in assets
+              )
+              expected = frn.render_release_notes(
+                  tag,
+                  include_vst=has_vst,
+                  changelog_path="CHANGELOG.md",
+                  repo=repo,
+              )
+              current = (rel.get("body") or "").strip()
+              if current == expected.strip():
+                  print(f"unchanged {tag} (vst={has_vst})")
+                  continue
+              tmp = Path("/tmp/sync-body.md")
+              tmp.write_text(expected, encoding="utf-8")
+              subprocess.check_call(
+                  ["gh", "release", "edit", tag, "--notes-file", str(tmp)]
+              )
+              print(f"updated   {tag} (vst={has_vst})")
+          PY

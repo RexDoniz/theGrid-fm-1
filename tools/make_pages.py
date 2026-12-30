@@ -780,6 +780,7 @@ SHARED_JS = """
     let t = escHtml(s);
     t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
     t = t.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
+    t = t.replace(/(^|[^*])\\*([^*]+)\\*/g, '$1<em>$2</em>');
     t = t.replace(/\\[([^\\]]+)\\]\\((https:\\/\\/[^)\\s]+)\\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
     return t;
   }
@@ -798,7 +799,8 @@ SHARED_JS = """
         continue;
       }
       if (inCode) { out += escHtml(line) + '\\n'; continue; }
-      if (!tr || tr === '---' || tr.startsWith('|')) { closeList(); continue; }
+      if (tr === '---') { closeList(); out += '<hr style="border:0;border-top:1px solid rgba(0,59,92,.7);margin:0.75rem 0">'; continue; }
+      if (!tr || tr.startsWith('|')) { closeList(); continue; }
       if (tr.startsWith('#### ')) { closeList(); out += '<h4>' + fmtInline(tr.slice(5)) + '</h4>'; }
       else if (tr.startsWith('### ')) { closeList(); out += '<h4>' + fmtInline(tr.slice(4)) + '</h4>'; }
       else if (tr.startsWith('## ')) { closeList(); out += '<h3>' + fmtInline(tr.slice(3)) + '</h3>'; }
@@ -836,6 +838,14 @@ LANDING = """<!doctype html>
 <canvas id="tron-bg" aria-hidden="true"></canvas>
 <div class="scanlines" aria-hidden="true"></div>
 <main>
+  <nav class="topbar-nav" aria-label="Navegación principal">
+    <a class="active" href="./">Inicio</a>
+    <a href="emu/">Emulador Web</a>
+    <a href="vst/">VST / CLAP</a>
+    <a href="#instalar-fm1">Instalar FM-1</a>
+    <a href="#novedades">Novedades</a>
+    <a href="__REPO__">GitHub</a>
+  </nav>
   <span class="badge"><span class="beacon"></span>M-VAVE FM-1 · Firmware __BADGE__</span>
   <h1>THE GRID</h1>
   <p class="sub">Sintetizador cinematográfico inspirado en TRON: Legacy · por Rex</p>
@@ -865,7 +875,7 @@ LANDING = """<!doctype html>
     </a>
   </nav>
 
-  <h2>Cómo instalar (flashear) en tu M-VAVE FM-1</h2>
+  <h2 id="instalar-fm1">Cómo instalar (flashear) en tu M-VAVE FM-1</h2>
   <p class="note">
     <strong>Importante:</strong> usa un cable <strong>USB de datos</strong> conectado directo a la computadora, cierra otros programas o pestañas que usen MIDI y <strong>no desconectes el cable ni apagues el FM-1</strong> durante la escritura.
   </p>
@@ -939,10 +949,10 @@ python3 base/tools/fm1_install.py tron-X.Y.Z.fwsc</pre>
   if (!box) return;
   const esc = window.__gridEscHtml || (s => String(s || ''));
   const renderMd = window.__gridRenderMd || (s => '<p>' + esc(s) + '</p>');
-  fetch('https://api.github.com/repos/__REPO_SLUG__/releases?per_page=5')
+  fetch('https://api.github.com/repos/__REPO_SLUG__/releases?per_page=6')
     .then(r => r.ok ? r.json() : [])
     .then(list => {
-      const rels = (Array.isArray(list) ? list : []).filter(x => !x.draft).slice(0, 4);
+      const rels = (Array.isArray(list) ? list : []).filter(x => !x.draft).slice(0, 5);
       if (!rels.length) {
         box.innerHTML = '<p class="note">Aún no hay notas publicadas. Visita <a href="__REPO__/releases" style="color:var(--clu-hot)">GitHub Releases</a>.</p>';
         return;
@@ -995,6 +1005,7 @@ VST_PAGE = """<!doctype html>
     <a href="../">← Inicio</a>
     <a href="../emu/">Emulador Web</a>
     <a class="active" href="./">VST / CLAP / Standalone</a>
+    <a href="#instalacion">Instalación</a>
     <a href="../#novedades">Novedades</a>
     <a href="../install/">Instalador FM-1</a>
     <a href="__REPO__">GitHub</a>
@@ -1046,7 +1057,7 @@ VST_PAGE = """<!doctype html>
     </a>
   </div>
 
-  <details id="vst-changelog-box" class="details-box" style="margin-bottom:1.6rem">
+  <details id="vst-changelog-box" class="details-box" open style="margin-bottom:1.6rem">
     <summary>Novedades y notas de esta versión</summary>
     <div id="vst-changelog" class="rel-body" style="padding:8px 2px 2px;border-top:0">
       <p>Cargando notas del release desde GitHub…</p>
@@ -1063,30 +1074,40 @@ VST_PAGE = """<!doctype html>
     </tbody>
   </table>
 
-  <h2>Guía rápida de instalación</h2>
-  <div class="grid">
+  <h2 id="instalacion">Guía de instalación paso a paso</h2>
+  <div class="grid" style="margin-bottom:1rem">
     <div class="card">
       <h3>Windows (x64)</h3>
       <p>Descomprime el <code>.zip</code> y copia los archivos:</p>
-      <p><code>C:\\Program Files\\Common Files\\VST3\\</code></p>
-      <p><code>C:\\Program Files\\Common Files\\CLAP\\</code></p>
-      <p style="margin-top:6px">El Standalone <code>THE-GRID.exe</code> funciona sin DAW.</p>
+      <p><code>C:\\Program Files\\Common Files\\VST3\\THE-GRID.vst3</code></p>
+      <p><code>C:\\Program Files\\Common Files\\CLAP\\THE-GRID.clap</code></p>
+      <p style="margin-top:6px">Re-escanea plugins en tu DAW. El Standalone <code>THE-GRID.exe</code> usa audio nativo WASAPI y MIDI WinMM sin requerir JACK.</p>
     </div>
     <div class="card">
       <h3>macOS (Universal)</h3>
-      <p>Copia los bundles a tus carpetas de usuario:</p>
-      <p><code>~/Library/Audio/Plug-Ins/VST3/</code></p>
-      <p><code>~/Library/Audio/Plug-Ins/CLAP/</code></p>
-      <p style="margin-top:6px">Si Gatekeeper avisa (firma ad-hoc), ejecuta:<br><code>xattr -cr ~/Library/Audio/Plug-Ins/VST3/THE-GRID.vst3</code></p>
+      <p>Descomprime el <code>.zip</code> y copia los bundles:</p>
+      <p><code>~/Library/Audio/Plug-Ins/VST3/THE-GRID.vst3</code></p>
+      <p><code>~/Library/Audio/Plug-Ins/CLAP/THE-GRID.clap</code></p>
+      <p><code>/Applications/THE GRID.app</code></p>
+      <p style="margin-top:6px">Si Gatekeeper muestra aviso (firma ad-hoc), ejecuta en Terminal:<br><code>xattr -cr ~/Library/Audio/Plug-Ins/VST3/THE-GRID.vst3</code><br><code>xattr -cr ~/Library/Audio/Plug-Ins/CLAP/THE-GRID.clap</code><br><code>xattr -cr "/Applications/THE GRID.app"</code></p>
     </div>
     <div class="card">
       <h3>Linux (x64)</h3>
-      <p>Copia los binarios a tus carpetas locales:</p>
+      <p>Descomprime el <code>.zip</code> y copia los binarios:</p>
       <p><code>~/.vst3/THE-GRID.vst3</code></p>
       <p><code>~/.clap/THE-GRID.clap</code></p>
-      <p style="margin-top:6px">Re-escanea plugins en tu DAW y carga <strong>THE GRID</strong>.</p>
+      <p style="margin-top:6px">Re-escanea plugins en tu DAW, o ejecuta <code>./THE-GRID</code> directamente como Standalone (ALSA / PulseAudio / JACK).</p>
     </div>
   </div>
+  <details class="details-box">
+    <summary>Verificación de integridad (SHA-256)</summary>
+    <p>Cada paquete <code>.zip</code> incluye un archivo <code>README-INSTALL.txt</code>. Para validar la integridad de la descarga contra <code>THE-GRID-VST-SHA256SUMS.txt</code>:</p>
+    <pre># macOS / Linux
+sha256sum -c THE-GRID-VST-SHA256SUMS.txt
+
+# Windows (PowerShell)
+Get-FileHash -Algorithm SHA256 .\\THE-GRID-VST-*-windows.zip</pre>
+  </details>
 
   <h2>Funciones incluidas en el plugin</h2>
   <div class="grid">
