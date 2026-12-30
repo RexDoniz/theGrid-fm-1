@@ -1,126 +1,146 @@
-/* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal */
-/* AMB-1 UI: the panel and the screen. Part of the unity build (after gfx.c and project.c); the host
- * simulator includes it too.
+/* SPDX-License-Identifier: MPL-2.0 */
+/* THE GRID UI: TRON: Legacy cybernetic neon cockpit, animated boot logo, & reactive Light Cycles.
  *
- *   keys           the scale: each key adds or removes its note from the pool (the root stays)
- *   PLAY           the garden grows / rests        ARP   the next chord, now
- *   REC            FREEZE: the chord holds, the reverb rings on    OCT- / OCT+   the bells' octave
- *   ENV            the pad's colour: Rhodes / Voices (lit: Voices), kept with the piece
- *   SELECT tempo   ALGORITHM mode (loads a pool)   PRESETS the piece (Root is on the Setup page)
- *   HOME SEQ FX SEL GLO   the pages: LAYERS, MOTION, SPACE, TONE, SETUP (EDIT steps through them)
- *   KNOB 1-4       the page's four values
- *   SAVE           saves (it also saves by itself a few seconds after a change, while resting);
- *                  held 1.5 s: the piece back to its recipe */
+ *   27 Keys         Live synth keyboard (POLY or Smart TRON CHORD mode via SEL)
+ *   OCT- / OCT+     Keyboard octave (-2..+2)
+ *   PLAY            Start / stop Light Pulse & generative chord engine
+ *   REC             FREEZE: lock Digital Cathedral reverb & sustain pad infinitely
+ *   SEL             Toggle POLY / Smart TRON CHORD mode
+ *   EDIT            Advance to next cinematic chord immediately
+ *   HOME ENV ARP LFO SEQ FX GLO   Pages: THE GRID, LEGACY PAD, LIGHT PULSE, GRID BASS, IDENTITY DISC, CATHEDRAL, SYSTEM
+ *   KNOB 1..4       Direct control of the 4 active page parameters
+ *   PRESETS         Select among 8 TRON: Legacy scenes (01 THE GRID .. 08 FLYNN LIVES)
+ *   ALGORITHM       Cycle Arp pattern (or Scale when on SEQ page)
+ *   SELECT          Step through pages (hold HOME + turn SELECT for BPM)
+ *   SAVE            Save all 8 scenes to flash (hold 1.5 s to reset current scene)
+ */
 #include "fastmath.h"
+#include "rex_sig.h"
 
-/* the pages, one a layer (a button each); SELECT steps through them in this order */
-enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, NVIEWS };
-static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup"};
+/* ----------------------------------------------------------- pages --- */
+enum { V_GRID, V_PAD, V_ARP, V_BASS, V_SEQ, V_FX, V_SYS, NVIEWS };
+static const char *const VIEW_NAME[NVIEWS] = {
+    "THE GRID", "LEGACY PAD", "LIGHT PULSE", "GRID BASS", "IDENTITY DISC", "CATHEDRAL", "SYSTEM"
+};
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO};
-/* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
+
 enum { K_LEDS = 100, K_CPU, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
-    {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
-    {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
-    {P_BELLS, P_DENSITY, P_BTONE, P_BOCT},
-    {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
-    {P_PULSE, P_HITS, P_SWING, P_HATS},
-    {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
-    {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
+    {P_CUTOFF, P_PULSE,   P_REVERB,   P_DETUNE},
+    {P_PAD,    P_ATTACK,  P_RELEASE,  P_PADCOLOR},
+    {P_PULSE,  P_ARPPAT,  P_GATE,     P_ARPTONE},
+    {P_BASS,   P_DRIVE,   P_GLIDE,    P_MOD},
+    {P_TEMPO,  P_ROOT,    P_SCALE,    P_CHORDMODE},
+    {P_CHORUS, P_DELAY,   P_DTIME,    P_SHIMMER},
+    {P_TUNE,   P_MIDI,    K_LEDS,     K_CPU},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
-    {"Tempo", "Evolve", "Motion", "Drift"},
-    {"Level", "Swell", "Bright", "Colour"},
-    {"Level", "Density", "Tone", "Octave"},
-    {"Level", "Octave", "Glide", "Fifth"},
-    {"Level", "Hits", "Swing", "Hats"},
-    {"Echo", "Echo time", "Reverb", "Size"},
-    {"Root", "Tune", "MIDI out", "Lights"},
+    {"CUTOFF", "PULSE",   "SPACE",   "DETUNE"},
+    {"PAD",    "SWELL",   "RELEASE", "COLOR"},
+    {"LEVEL",  "PATTERN", "GATE",    "TONE"},
+    {"BASS",   "DRIVE",   "GLIDE",   "PUMP"},
+    {"BPM",    "ROOT",    "SCALE",   "MODE"},
+    {"CHORUS", "DELAY",   "TIME",    "SHIMMER"},
+    {"TUNE",   "MIDI",    "LEDS",    "CPU"},
 };
 
-/* the screen's colours: the cover of Ambient 1: Music for Airports (1978), as the web app and the site.
- * The map's paper, its ink; the land's greens for the pad (the chord) and the scale, its rivers for the
- * bells; the bass and the pulse in darker inks. Each layer has a pale tint for the shapes at rest. */
-#define K_BG RGB(246, 238, 181)
-#define K_PANEL RGB(255, 251, 224)
-#define K_LINE RGB(208, 214, 150)
-#define K_DIM RGB(112, 106, 58)
-#define K_TEXT RGB(29, 27, 2)
-#define K_ACC RGB(64, 128, 124)          /* the accent: the page, the knob being turned, a message's word */
-#define K_BELL RGB(84, 153, 149)
-#define K_BELL_T RGB(176, 214, 206)
-#define K_PAD RGB(112, 142, 62)
-#define K_PAD_T RGB(208, 220, 146)
-#define K_PULSE RGB(70, 66, 28)
-#define K_PULSE_T RGB(214, 214, 160)
-#define K_BASS RGB(138, 128, 52)
-#define K_BASS_T RGB(222, 218, 160)
-#define K_FROST RGB(60, 132, 160)
-#define K_FROST_T RGB(170, 210, 216)
+/* ------------------------------------------------ TRON: Legacy Palette --- */
+#define K_BG         RGB(0, 0, 0)         /* #000000 pure void black */
+#define K_SKY_TOP    RGB(0, 4, 14)        /* deep abyssal sky */
+#define K_SKY_MID    RGB(0, 14, 34)       /* mid cyber sky */
+#define K_SKY_HOR    RGB(0, 34, 62)       /* horizon atmospheric glow */
+#define K_PANEL      RGB(3, 16, 28)       /* cockpit dark container */
+#define K_PANEL_HI   RGB(8, 34, 54)       /* highlighted panel */
+#define K_GRID_DIM   RGB(0, 22, 40)       /* distant grid */
+#define K_GRID       RGB(0, 59, 92)       /* #003B5C deep Tron blue */
+#define K_GRID_HI    RGB(0, 128, 178)     /* beat-lit neon grid */
+#define K_CYAN_BLOOM RGB(0, 38, 56)       /* wide soft outer cyan bloom */
+#define K_CYAN_HALO  RGB(0, 102, 136)     /* mid neon halo for Cyan bike */
+#define K_CYAN       RGB(0, 240, 255)     /* #00F0FF electric neon cyan */
+#define K_CYAN_HOT   RGB(215, 254, 255)   /* white-hot cyan tip */
+#define K_CLU_BLOOM  RGB(48, 16, 0)       /* wide soft outer amber bloom */
+#define K_CLU_HALO   RGB(132, 46, 0)      /* mid neon halo for Clu bike */
+#define K_CLU        RGB(255, 106, 0)     /* #FF6A00 Clu amber-orange */
+#define K_CLU_HOT    RGB(255, 232, 185)   /* white-hot amber tip */
+#define K_TEXT       RGB(228, 250, 255)   /* crisp cyber white-cyan */
+#define K_DIM        RGB(72, 126, 156)    /* muted labels */
+
+/* Screen band geometry (240 x 240 total; max canvas 240 x 144) */
+#define HDR_H  28
+#define MAIN_Y 28
+#define MAIN_H 144
+#define KNB_Y  172
+#define KNB_H  68
+
+#define SPLASH_FRAMES 230u  /* ~3.85 s animated TRON: Legacy boot splash (+1.1 s) */
+
+/* ----------------------------------------------------- Light Cycles --- */
+#define TRAIL_MAX 28
+#define ARENA_X0  8
+#define ARENA_X1  232
+#define ARENA_Y0  48
+#define ARENA_Y1  136
+#define GRID_STEP 4
+#define NSHARDS   8
+
+typedef struct {
+    int16_t x, y;
+    int8_t dx, dy;
+    int16_t tx[TRAIL_MAX];
+    int16_t ty[TRAIL_MAX];
+    uint8_t tn;
+    uint8_t glow;
+    uint8_t cooldown;
+} bike_t;
+
+typedef struct {
+    float x, y, vx, vy;
+    uint8_t ttl;
+    uint8_t is_clu;
+} shard_t;
 
 static struct {
     uint8_t view;
+    uint8_t splash_done;
     uint32_t btn, keys, btn_used;
     uint32_t enc_t[NE];
-    uint8_t enc_run[NE];               /* detents in the current quick run, per knob (accel) */
-    uint32_t down_t[NB];               /* when each button went down */
-    uint32_t turn_t;                   /* the last knob turn */
-    uint8_t help;                      /* a button's card is up: the button + 1 */
-    uint8_t reset_done;                /* SAVE held: the piece went back to its recipe this hold */
-    uint8_t dirty;                     /* the project changed since the last save */
-    uint32_t act_t, saved_t;
+    uint8_t enc_run[NE];
+    uint32_t down_t[NB];
+    uint32_t turn_t;
+    uint8_t reset_done;
+    uint8_t dirty;
+    uint32_t act_t;
     char msg[2][24];
     uint32_t msg_until;
-    int8_t touched;                    /* the knob turned last (0..3), shown bright for a moment */
+    int8_t touched;
     uint32_t touch_until;
     uint32_t frame;
-    uint32_t sig[3];                   /* what each band shows: redrawn when it changes */
+    uint32_t sig[3];
+    /* Light Cycle arena & particle state */
+    bike_t bike[2];         /* 0 = Cyan (Player/Arp), 1 = Clu Orange (Bass/Mod) */
+    shard_t shard[NSHARDS];
+    uint32_t last_pulse_cnt;
+    uint32_t last_bass_cnt;
+    uint32_t last_spark_cnt;
+    uint32_t anim_rng;
+    int16_t spark_x, spark_y;
+    uint8_t spark_ttl;
+    uint8_t knob_ripple;
+    uint8_t sky_star_x[6];
+    uint8_t sky_star_y[6];
+    uint8_t sky_star_ttl[6];
 } ui;
 
-/* the screen reader (announce.c; speak() below): a message went to it this frame, so speak() leaves what it
- * changed be; and the transport as last said (PLAY says its own: the engine takes it a block later) */
-static uint8_t sp_said;
-static struct {
-    uint8_t playing;
-    uint32_t play_t;                   /* when PLAY (or the start) set it: the engine catches up within ms */
-} sp_tp;
-static void sp_piece(void);
-static void msg_text(const char *a, const char *b, char *t)   /* the message as a reader gets it: "a b" */
+/* --------------------------------------------------------- helpers --- */
+static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
+
+static uint32_t ui_rand(void)
 {
-    uint32_t i, k = 0;
-    for (i = 0; i < 23u && a && a[i]; i++)
-        t[k++] = a[i];
-    if (b && b[0])
-        t[k++] = ' ';
-    for (i = 0; i < 23u && b && b[i]; i++)
-        t[k++] = b[i];
-    while (k && t[k - 1] == '.')               /* "UPDATE MODE IN 3..": the dots are for the eye */
-        k--;
-    t[k] = 0;
+    ui.anim_rng ^= ui.anim_rng << 13;
+    ui.anim_rng ^= ui.anim_rng >> 17;
+    ui.anim_rng ^= ui.anim_rng << 5;
+    return ui.anim_rng;
 }
-/* a message for a moment in the header; flags: how a screen reader gets it (0: the caller tells it) */
-static void say_as(const char *a, const char *b, uint32_t flags)
-{
-    uint32_t i;
-    char t[48];
-    for (i = 0; i < 23u && a && a[i]; i++)
-        ui.msg[0][i] = a[i];
-    ui.msg[0][i] = 0;
-    for (i = 0; i < 23u && b && b[i]; i++)
-        ui.msg[1][i] = b[i];
-    ui.msg[1][i] = 0;
-    ui.msg_until = plat_ms() + 1300u;
-    if (flags && ann_on()) {
-        msg_text(a, b, t);
-        ann_say(t, 0, flags);
-        sp_said = 1;
-    }
-}
-static void say(const char *a, const char *b) { say_as(a, b, ANN_NOW); }
-/* something did not happen: a screen reader says it whole (what follows does not cut it off) */
-static void warn(const char *a, const char *b) { say_as(a, b, ANN_NOW | ANN_KEEP); }
-void ui_say(const char *a, const char *b) { say(a, b); }
 
 static void itoa_u(uint32_t v, char *b)
 {
@@ -130,377 +150,112 @@ static void itoa_u(uint32_t v, char *b)
         t[n++] = (char)('0' + v % 10u);
         v /= 10u;
     } while (v);
-    while (n)
-        *b++ = t[--n];
+    while (n) *b++ = t[--n];
     *b = 0;
 }
+
+static void caps(char *d, const char *s, int n)
+{
+    int i;
+    for (i = 0; i < n - 1 && s[i]; i++)
+        d[i] = (char)(s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i]);
+    d[i] = 0;
+}
+
+static uint16_t mix16(uint16_t a, uint16_t b, int t)
+{
+    int r, g, bl;
+    if (t <= 0) return a;
+    if (t >= 16) return b;
+    r  = ((a >> 11) * (16 - t) + (b >> 11) * t) >> 4;
+    g  = (((a >> 5) & 63) * (16 - t) + ((b >> 5) & 63) * t) >> 4;
+    bl = ((a & 31) * (16 - t) + (b & 31) * t) >> 4;
+    return (uint16_t)((r << 11) | (g << 5) | bl);
+}
+
+static void say(const char *a, const char *b)
+{
+    uint32_t i;
+    for (i = 0; i < 23u && a && a[i]; i++) ui.msg[0][i] = a[i];
+    ui.msg[0][i] = 0;
+    for (i = 0; i < 23u && b && b[i]; i++) ui.msg[1][i] = b[i];
+    ui.msg[1][i] = 0;
+    ui.msg_until = plat_ms() + 1200u;
+    if (ann_on()) {
+        char t[48];
+        uint32_t k = 0;
+        for (i = 0; ui.msg[0][i] && k < 46u; i++) t[k++] = ui.msg[0][i];
+        if (ui.msg[1][0] && k < 45u) {
+            t[k++] = ' ';
+            for (i = 0; ui.msg[1][i] && k < 47u; i++) t[k++] = ui.msg[1][i];
+        }
+        t[k] = 0;
+        ann_say(t, 0, ANN_NOW);
+    }
+}
+void ui_say(const char *a, const char *b) { say(a, b); }
 
 static void mark_dirty(void) { ui.dirty = 1; }
 int ui_dirty(void) { return ui.dirty != 0; }
 
-static int pool_count(uint32_t p)
-{
-    int n = 0, i;
-    for (i = 0; i < 12; i++)
-        n += (int)(p >> i & 1u);
-    return n;
-}
-static uint32_t pool_abs(void)                 /* the pool as absolute pitch classes */
+static uint32_t pool_abs(void)
 {
     uint32_t p = proj.pool, r = (uint32_t)proj.par[P_ROOT];
     return ((p << r) | (p >> (12u - r))) & 0xFFFu;
 }
-static const char *mode_name(void)
+
+static const char *chord_now(char *nm)
 {
-    return proj.pool == EN_MODE_POOL[proj.par[P_MODE]] ? EN_MODE_NAME[proj.par[P_MODE]] : "Custom";
+    int pcs[EN_NPAD + 1], k;
+    pcs[0] = en_chord_root;
+    for (k = 0; k < EN_NPAD; k++) pcs[k + 1] = en_chord[k] % 12;
+    return en_chord_name(pcs, EN_NPAD + 1, nm);
 }
 
-/* ------------------------------------------------------------ values --- */
-static int knob_get(int k)
+/* ----------------------------------------------------- vector gfx --- */
+static void cv_box(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
 {
-    if (k < P_NPARAMS)
-        return proj.par[k];
-    if (k == K_LEDS)
-        return proj.leds;
-    if (k == K_CPU)
-        return (int)plat_cpu_pct();
-    return 0;
-}
-static void knob_range(int k, int *lo, int *hi)
-{
-    if (k < P_NPARAMS) {
-        *lo = en_param_info(k)->lo;
-        *hi = en_param_info(k)->hi;
-    } else {
-        *lo = 0;
-        *hi = k == K_LEDS ? 2 : k == K_CPU ? 100 : 0;
-    }
-}
-static const char *knob_name(int k)
-{
-    if (k < P_NPARAMS)
-        return en_param_info(k)->name;
-    return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : "";
-}
-static void knob_text(int k, char *b)
-{
-    int v = knob_get(k);
-    if (k < P_NPARAMS) {
-        en_param_text(k, v, b);
-    } else if (k == K_LEDS) {                    /* On: the keys, and the unlit buttons glow; Keys: no glow */
-        const char *n = v == 2 ? "Keys" : v ? "On" : "Off";
-        while ((*b++ = *n++))
-            ;
-    } else if (k == K_CPU) {
-        itoa_u((uint32_t)v, b);
-        while (*b)
-            b++;
-        *b++ = '%';
-        *b = 0;
-    } else {
-        b[0] = 0;
-    }
+    cv_rect(x, y, w, 1, c);
+    cv_rect(x, y + h - 1, w, 1, c);
+    cv_rect(x, y, 1, h, c);
+    cv_rect(x + w - 1, y, 1, h, c);
 }
 
-static void knob_set(int k, int v)
+/* Authentic TRON: Legacy 45-degree chamfered cockpit panel (filled + neon border) */
+static void cv_chamfer(int32_t x, int32_t y, int32_t w, int32_t h, int32_t csz, uint16_t fill, uint16_t border)
 {
-    int lo, hi;
-    if (k == K_CPU || k == K_NONE)
-        return;
-    knob_range(k, &lo, &hi);
-    v = v < lo ? lo : v > hi ? hi : v;
-    if (v == knob_get(k))
-        return;
-    if (k < P_NPARAMS) {
-        proj.par[k] = (int16_t)v;
-        en_set(k, v);
-    } else if (k == K_LEDS) {
-        proj.leds = (uint8_t)v;
-    }
-    mark_dirty();
-}
-
-/* knob acceleration by speed (X0X's): a few clicks are one step each however quick, so small
- * corrections stay exact; a longer quick turn speeds up to 8 a detent, so half a turn sweeps 0-100.
- * Small ranges never accelerate. */
-static uint8_t accel_off;              /* the host simulator's "spin": exact steps */
-static int32_t accel(int role, int32_t s, int range)
-{
-    uint32_t now = plat_ms(), dt = now - ui.enc_t[role], a = (uint32_t)(s < 0 ? -s : s), m;
-    ui.enc_t[role] = now;
-    if (!a)
-        return s;
-    if (a > 1)
-        dt /= a;                                      /* per detent */
-    ui.enc_run[role] = (uint8_t)(dt < 60u ? (ui.enc_run[role] + a > 255u ? 255u : ui.enc_run[role] + a) : a);
-    if (range <= 24 || accel_off || ui.enc_run[role] < 4u)
-        return s;
-    m = dt < 12u ? 8u : dt < 25u ? 5u : dt < 45u ? 3u : 1u;
-    if (range < 100 && m > 3u)
-        m = 3u;
-    return s * (int32_t)m;
-}
-
-static void turn(int role, int k, int32_t e)
-{
-    int lo, hi;
-    if (!e || k == K_NONE || k == K_CPU)
-        return;
-    knob_range(k, &lo, &hi);
-    knob_set(k, knob_get(k) + accel(role, e, hi - lo));
-}
-
-/* ------------------------------------------------------------- the pool --- */
-static void toggle_note(int pc)                 /* a key: its note in or out of the scale */
-{
-    int rel = (pc - proj.par[P_ROOT] + 12) % 12;
-    uint32_t p = proj.pool ^ (1u << rel);
-    if (rel == 0) {
-        warn("THE ROOT STAYS", "(SETUP)");
-        return;
-    }
-    if (pool_count(p) < 3) {
-        warn("3 NOTES", "AT LEAST");
-        return;
-    }
-    proj.pool = (uint16_t)p;
-    en_pool(p);
-    say(p >> rel & 1u ? "ADDED" : "REMOVED", EN_NOTE_NAME[pc]);
-    mark_dirty();
-}
-
-static void set_mode(int m)
-{
-    m = (m % EN_NMODES + EN_NMODES) % EN_NMODES;
-    proj.par[P_MODE] = (int16_t)m;
-    proj.pool = EN_MODE_POOL[m];
-    en_set(P_MODE, m);
-    en_pool(proj.pool);
-    say("MODE", EN_MODE_NAME[m]);
-    mark_dirty();
-}
-
-static void set_piece(int i)                    /* the piece playing kept as it is; piece i as it was left */
-{
-    project_piece(i);
-    project_apply();
-    en_seed(plat_ms());
-    en_regrow();
-    say_as("PIECE", piece_name(proj.piece), 0);
-    sp_piece();                                  /* a screen reader: the piece with its key and tempo */
-    mark_dirty();
-}
-
-/* ------------------------------------------------------------ buttons --- */
-static void set_view(int v)
-{
-    ui.view = (uint8_t)v;
-    ui.touched = -1;
-}
-
-static void button(int b)
-{
-    int v;
-    for (v = 0; v < NVIEWS; v++)                 /* a page's button: its page */
-        if (VIEW_BTN[v] == b) {
-            set_view(v);
-            return;
-        }
-    switch (b) {
-    case B_EDIT:
-        en_next();
-        say("NEXT CHORD", en_playing ? "ON THE BAR" : 0);
-        break;
-    case B_PLAY:
-        sp_tp.playing = !en_playing;
-        sp_tp.play_t = plat_ms();
-        if (en_playing) {
-            en_play(0);
-            say("RESTING", 0);
-        } else {
-            en_seed(plat_ms());
-            en_play(1);
-            say("GROWING", 0);
-        }
-        break;
-    case B_REC:
-        say("FREEZE", en_frozen ? "OFF" : "ON");
-        en_freeze(!en_frozen);                   /* the engine takes it at its next block */
-        break;
-    case B_OCTDN: case B_OCTUP:
-        knob_set(P_BOCT, proj.par[P_BOCT] + (b == B_OCTUP ? 1 : -1));
-        {
-            char t[8];
-            en_param_text(P_BOCT, proj.par[P_BOCT], t);
-            say("BELL OCTAVE", t);
-        }
-        break;
-    case B_SAVE:
-        if (project_save() == 0) {
-            ui.dirty = 0;
-            say("SAVED", 0);
-        } else {
-            warn("NOT SAVED", "FLASH ERROR");
-        }
-        break;
-    default: break;
-    }
-}
-
-/* MIDI in (USB and the TRS jack): channel 1 notes add or remove their note from the scale; clock and
- * start / stop drive the grid */
-static void midi_in(void)
-{
-    uint32_t pkt;
-    while (plat_midi_in(&pkt, 0)) {
-        uint32_t st = (pkt >> 8) & 0xFFu, n = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
-        if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
-            en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
-        else if (st == 0x90u && v)
-            toggle_note((int)(n % 12u));
-    }
-}
-
-/* HELP CARDS (X0X's): hold one button alone for HELP_HOLD and a card says what it does. A key, a
- * turn or another button puts it away; letting go after its card does nothing else. PLAY acts on
- * its press, and SEL has no job here: neither has a card. */
-#define HELP_HOLD 900u
-#define RESET_HOLD 1500u
-static void help_tick(uint32_t btn, uint32_t keys)
-{
-    uint32_t now = plat_ms();
-    int i;
-    if (ui.help) {
-        uint32_t m = 1u << (ui.help - 1);
-        if (btn != m || keys || (int32_t)(ui.turn_t - ui.down_t[ui.help - 1]) > 0)
-            ui.help = 0;
-        return;
-    }
-    if (!btn || (btn & (btn - 1u)) || keys)
-        return;
-    for (i = 0; i < NB; i++)
-        if (btn == 1u << i && i != B_PLAY && i != B_SEL && !(ui.btn_used & btn) && now - ui.down_t[i] >= HELP_HOLD &&
-            (int32_t)(ui.turn_t - ui.down_t[i]) <= 0) {
-            ui.help = (uint8_t)(i + 1);
-            ui.btn_used |= btn;                  /* its release now does nothing */
-        }
-}
-
-static void input(void)
-{
-    uint32_t btn = plat_buttons(), keys = plat_keys(), ch, i;
-    int32_t e;
-    ch = btn ^ ui.btn;
-    ui.btn = btn;
-    for (i = 0; i < NB; i++) {
-        uint32_t m = 1u << i;
-        if (!(ch & m))
-            continue;
-        if (btn & m) {
-            ui.btn_used &= ~m;
-            ui.down_t[i] = plat_ms();
-            if (i == B_SAVE)
-                ui.reset_done = 0;
-            if (i == B_PLAY)                   /* transport on the press */
-                button((int)i);
-        } else if (!(ui.btn_used & m) && i != B_PLAY) {
-            button((int)i);
-        }
-    }
-    ch = keys ^ ui.keys;
-    ui.keys = keys;
-    for (i = 0; i < NKEYS; i++)
-        if ((ch & keys) >> i & 1u)
-            toggle_note((int)((5u + i) % 12u));  /* key 0 is F3 */
-    if (btn || keys || ch)
-        ui.act_t = plat_ms();
-    midi_in();
-    if ((e = plat_enc(EN_SELECT)) != 0) {        /* SELECT: the pages; with HOME held, the tempo */
-        if (btn >> B_HOME & 1u) {
-            turn(EN_SELECT, P_TEMPO, e);
-            ui.btn_used |= 1u << B_HOME;
-            if (ui.view == V_GARDEN) {           /* Tempo is the Garden's first knob */
-                ui.touched = 0;
-                ui.touch_until = plat_ms() + 1200u;
-            } else {
-                char t[8];
-                itoa_u((uint32_t)proj.par[P_TEMPO], t);
-                say("TEMPO", t);
-            }
-        } else {
-            int v = (int)ui.view + (e > 0 ? 1 : -1);
-            if (v >= 0 && v < NVIEWS)
-                set_view(v);
-        }
-        ui.turn_t = plat_ms();
-    }
-    if ((e = plat_enc(EN_ALGO)) != 0) {
-        set_mode(proj.par[P_MODE] + (e > 0 ? 1 : -1));
-        ui.turn_t = plat_ms();
-    }
-    if ((e = plat_enc(EN_PRESET)) != 0) {
-        set_piece(proj.piece + (e > 0 ? 1 : -1));
-        ui.turn_t = plat_ms();
-    }
-    if ((btn >> B_SAVE & 1u) && !ui.reset_done && plat_ms() - ui.down_t[B_SAVE] > RESET_HOLD) {
-        ui.reset_done = 1;                     /* held: the piece back to its recipe (not saved) */
-        ui.btn_used |= 1u << B_SAVE;
-        ui.help = 0;
-        project_piece_reset();
-        project_apply();
-        en_regrow();
-        say("RESET", piece_name(proj.piece));
-        mark_dirty();
-    }
-    for (i = 0; i < 4; i++)
-        if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
-            turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
-            ui.touched = (int8_t)i;
-            ui.touch_until = plat_ms() + 1200u;
-            ui.act_t = ui.turn_t = plat_ms();
-        }
-    help_tick(btn, keys);
-}
-
-/* ------------------------------------------------------------- screen --- */
-/* three bands: the header (28 px), the garden (144), the knobs (68) */
-#define HDR_H 28
-#define MAIN_Y 28
-#define MAIN_H 144
-#define KNB_Y 172
-#define KNB_H 68
-
-static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
-
-/* a rectangle with rounded corners (radius r, up to 6) */
-static void cv_round(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint16_t c)
-{
-    static const uint8_t IN[7][6] = {{0}, {1}, {1, 0}, {2, 1, 0}, {2, 1, 0, 0}, {3, 2, 1, 0, 0}, {4, 2, 1, 1, 0, 0}};
     int32_t j;
-    if (r > 6)
-        r = 6;
-    if (r > h / 2)
-        r = h / 2;
-    cv_rect(x, y + r, w, h - 2 * r, c);
-    for (j = 0; j < r; j++) {
-        int32_t d = IN[r][j];
-        cv_rect(x + d, y + j, w - 2 * d, 1, c);
-        cv_rect(x + d, y + h - 1 - j, w - 2 * d, 1, c);
+    if (csz > h / 2) csz = h / 2;
+    if (csz > w / 2) csz = w / 2;
+    /* Interior fill */
+    cv_rect(x, y + csz, w, h - 2 * csz, fill);
+    for (j = 0; j < csz; j++) {
+        int32_t cut = csz - j;
+        cv_rect(x + cut, y + j, w - 2 * cut, 1, fill);
+        cv_rect(x + cut, y + h - 1 - j, w - 2 * cut, 1, fill);
+    }
+    /* Crisp neon outline */
+    cv_rect(x + csz, y, w - 2 * csz, 1, border);
+    cv_rect(x + csz, y + h - 1, w - 2 * csz, 1, border);
+    cv_rect(x, y + csz, 1, h - 2 * csz, border);
+    cv_rect(x + w - 1, y + csz, 1, h - 2 * csz, border);
+    for (j = 0; j < csz; j++) {
+        int32_t cut = csz - j;
+        cv_pset(x + cut, y + j, border);
+        cv_pset(x + w - 1 - cut, y + j, border);
+        cv_pset(x + cut, y + h - 1 - j, border);
+        cv_pset(x + w - 1 - cut, y + h - 1 - j, border);
     }
 }
 
-/* a filled circle of radius r (0..6) centred on (cx, cy): HW[r][d] is the half width d rows from the middle */
 static void cv_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
 {
-    static const uint8_t HW[7][7] = {{0}, {1, 0}, {2, 1, 0}, {3, 2, 2, 0}, {4, 4, 3, 2, 0}, {5, 5, 4, 4, 3, 0},
-                                     {6, 6, 5, 5, 4, 3, 0}};
+    static const uint8_t HW[7][7] = {
+        {0}, {1, 0}, {2, 1, 0}, {3, 2, 2, 0}, {4, 4, 3, 2, 0}, {5, 5, 4, 4, 3, 0}, {6, 6, 5, 5, 4, 3, 0}
+    };
     int32_t j;
-    if (r <= 0) {
-        cv_rect(cx, cy, 1, 1, c);
-        return;
-    }
-    if (r > 6)
-        r = 6;
+    if (r <= 0) { cv_pset(cx, cy, c); return; }
+    if (r > 6) r = 6;
     for (j = -r + 1; j < r; j++) {
         int32_t w = HW[r][j < 0 ? -j : j];
         cv_rect(cx - w, cy + j, 2 * w + 1, 1, c);
@@ -512,26 +267,21 @@ static void text_c(int32_t cx, int32_t y, const felucca_font_t *f, const char *s
     cv_text(cx - text_w(f, s) / 2, y, f, s, c);
 }
 
-/* anti-aliased drawing (X0X's): a pixel blended over the canvas, a disc, and a knob's ring */
 static void px_blend(int32_t x, int32_t y, uint16_t c, uint32_t a)
 {
     uint16_t *q;
     uint32_t bg;
     y += cv_oy;
-    if ((uint32_t)x >= cv_w || y < cv_y0 || y >= cv_y1 || !a)
-        return;
+    if ((uint32_t)x >= cv_w || y < cv_y0 || y >= cv_y1 || !a) return;
     q = &cv_px[(uint32_t)y * cv_w + (uint32_t)x];
-    if (a >= 16u) {
-        *q = swap16(c);
-        return;
-    }
+    if (a >= 16u) { *q = swap16(c); return; }
     bg = swap16(*q);
     *q = swap16((uint32_t)(((((c >> 11) * a + (bg >> 11) * (16u - a)) >> 4) << 11) |
                            (((((c >> 5) & 63u) * a + ((bg >> 5) & 63u) * (16u - a)) >> 4) << 5) |
                            (((c & 31u) * a + (bg & 31u) * (16u - a)) >> 4)));
 }
 
-static void disc(float cx, float cy, float r, uint16_t c)
+static void aa_disc(float cx, float cy, float r, uint16_t c)
 {
     int32_t x0 = (int32_t)fm_floorf(cx - r - 1.0f), x1 = (int32_t)(cx + r + 1.0f);
     int32_t y0 = (int32_t)fm_floorf(cy - r - 1.0f), y1 = (int32_t)(cy + r + 1.0f), x, y;
@@ -542,931 +292,1412 @@ static void disc(float cx, float cy, float r, uint16_t c)
         }
 }
 
-/* atan2 in turns, 0..1 from +x going clockwise on screen (y down) */
 static float turns(float y, float x)
 {
     float ax = fm_fabsf(x), ay = fm_fabsf(y), a = ax < ay ? ax / (ay + 1e-9f) : ay / (ax + 1e-9f), s = a * a, r;
-    r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;   /* atan on [0, 1] */
-    if (ay > ax)
-        r = 1.57079637f - r;
-    if (x < 0.0f)
-        r = FM_PI - r;
-    if (y < 0.0f)
-        r = FM_TWO_PI - r;
+    r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
+    if (ay > ax) r = 1.57079637f - r;
+    if (x < 0.0f) r = FM_PI - r;
+    if (y < 0.0f) r = FM_TWO_PI - r;
     return r * (1.0f / FM_TWO_PI);
 }
 
-/* a knob: a 270-degree track from 7:30 to 4:30, anti-aliased, round ends; the value filled from
- * the start (or from the top, for a centred value) and a round handle */
-static void arc(int32_t cx, int32_t cy, int32_t r, float v, uint16_t track, uint16_t fill, uint16_t bg, int bipolar)
+static void neon_arc(int32_t cx, int32_t cy, int32_t r, float v, uint16_t track, uint16_t fill, uint16_t halo, uint16_t bg, int bipolar)
 {
     const float th = 3.4f, a0 = 0.375f, sweep = 0.75f;
-    float ro = (float)r, ri = ro - th, rm = ro - th * 0.5f, fx = (float)cx + 0.5f, fy = (float)cy + 0.5f, lo, hi;
+    float ro = (float)r, ri = ro - th, rm = ro - th * 0.5f;
+    float fx = (float)cx + 0.5f, fy = (float)cy + 0.5f, lo, hi;
     int32_t x, y;
     v = fm_clampf(v, 0.0f, 1.0f);
     lo = bipolar ? (v < 0.5f ? v : 0.5f) : 0.0f;
     hi = bipolar ? (v < 0.5f ? 0.5f : v) : v;
-    for (y = -r - 1; y <= r + 1; y++)
-        for (x = -r - 1; x <= r + 1; x++) {
+    for (y = -r - 2; y <= r + 2; y++)
+        for (x = -r - 2; x <= r + 2; x++) {
             float dx = (float)x, dy = (float)y, d = fm_sqrtf(dx * dx + dy * dy), t, a;
-            a = fm_clampf(ro + 0.5f - d, 0.0f, 1.0f) * fm_clampf(d - ri + 0.5f, 0.0f, 1.0f);
-            if (a <= 0.0f)
-                continue;
+            if (d > ro + 2.0f || d < ri - 2.0f) continue;
             t = turns(dy, dx) - a0;
-            if (t < 0.0f)
-                t += 1.0f;
+            if (t < 0.0f) t += 1.0f;
             t /= sweep;
-            if (t > 1.0f)
-                continue;
-            px_blend(cx + x, cy + y, (t >= lo && t <= hi) ? fill : track, (uint32_t)(a * 16.0f + 0.5f));
+            if (t > 1.0f) continue;
+            int lit = (t >= lo && t <= hi);
+            a = fm_clampf(ro + 0.5f - d, 0.0f, 1.0f) * fm_clampf(d - ri + 0.5f, 0.0f, 1.0f);
+            if (a > 0.0f) {
+                px_blend(cx + x, cy + y, lit ? fill : track, (uint32_t)(a * 16.0f + 0.5f));
+            } else if (lit) {
+                float gh = fm_clampf(1.6f - fm_fabsf(d - rm) + th * 0.5f, 0.0f, 1.0f);
+                if (gh > 0.0f)
+                    px_blend(cx + x, cy + y, halo, (uint32_t)(gh * 6.0f));
+            }
         }
     {
-        float e0 = a0 * FM_TWO_PI, e1 = (a0 + sweep) * FM_TWO_PI, ev = (a0 + sweep * v) * FM_TWO_PI;
-        float el = (a0 + sweep * lo) * FM_TWO_PI;
-        disc(fx + fm_cosf(e0) * rm - 0.5f, fy + fm_sinf(e0) * rm - 0.5f, th * 0.5f, lo <= 0.0f && hi > 0.0f ? fill : track);
-        disc(fx + fm_cosf(e1) * rm - 0.5f, fy + fm_sinf(e1) * rm - 0.5f, th * 0.5f, hi >= 1.0f ? fill : track);
-        if (hi > lo)
-            disc(fx + fm_cosf(el) * rm - 0.5f, fy + fm_sinf(el) * rm - 0.5f, th * 0.5f, fill);
-        disc(fx + fm_cosf(ev) * rm - 0.5f, fy + fm_sinf(ev) * rm - 0.5f, th * 0.5f + 1.3f, bg);
-        disc(fx + fm_cosf(ev) * rm - 0.5f, fy + fm_sinf(ev) * rm - 0.5f, th * 0.5f + 0.6f, fill);
+        float ev = (a0 + sweep * v) * FM_TWO_PI;
+        aa_disc(fx + fm_cosf(ev) * rm - 0.5f, fy + fm_sinf(ev) * rm - 0.5f, th * 0.5f + 1.3f, bg);
+        aa_disc(fx + fm_cosf(ev) * rm - 0.5f, fy + fm_sinf(ev) * rm - 0.5f, th * 0.5f + 0.6f, K_TEXT);
     }
 }
 
-static void caps(char *d, const char *s, int n)  /* s in capitals, at most n - 1 characters */
+/* ------------------------------------------- TRON: Legacy Boot Logo --- */
+/* Neon tube line: 3-pass glow (wide bloom + mid halo + blazing core) clipped to reveal x_max */
+static void neon_seg(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x_max,
+                     uint16_t bloom, uint16_t halo, uint16_t core)
+{
+    if (x0 > x_max && x1 > x_max) return;
+    if (x0 == x1) {
+        if (x0 > x_max) return;
+        int32_t ya = y0 < y1 ? y0 : y1;
+        int32_t h = (y0 < y1 ? y1 - y0 : y0 - y1) + 1;
+        cv_rect(x0 - 2, ya, 5, h, bloom);
+        cv_rect(x0 - 1, ya, 3, h, halo);
+        cv_rect(x0, ya, 1, h, core);
+    } else if (y0 == y1) {
+        int32_t xa = x0 < x1 ? x0 : x1;
+        int32_t xb = x0 < x1 ? x1 : x0;
+        if (xb > x_max) xb = x_max;
+        if (xa > xb) return;
+        int32_t w = xb - xa + 1;
+        cv_rect(xa, y0 - 2, w, 5, bloom);
+        cv_rect(xa, y0 - 1, w, 3, halo);
+        cv_rect(xa, y0, w, 1, core);
+    } else {
+        /* Diagonal neon stroke (chamfers & R leg) */
+        if (x1 > x_max) return;
+        cv_line(x0 - 1, y0, x1 - 1, y1, halo);
+        cv_line(x0 + 1, y0, x1 + 1, y1, halo);
+        cv_line(x0, y0 - 1, x1, y1 - 1, halo);
+        cv_line(x0, y0 + 1, x1, y1 + 1, halo);
+        cv_line(x0, y0, x1, y1, core);
+    }
+}
+
+/* Draw authentic TRON: Legacy (TR2N) hollow double-line neon typography for "THE GRID"
+ * Coordinates live in top band 0..139 (fits inside 240 x 144 canvas!) */
+static void draw_tron_wordmark(int32_t x_max, int glow_step)
+{
+    uint16_t bloom = mix16(K_BG, K_CYAN_BLOOM, glow_step);
+    uint16_t halo  = mix16(K_CYAN_BLOOM, K_CYAN_HALO, glow_step);
+    uint16_t core  = mix16(K_CYAN_HALO, K_CYAN, glow_step);
+    uint16_t hot   = mix16(K_CYAN, K_CYAN_HOT, glow_step);
+
+    /* ---- Small spaced geometric "T  H  E" centered above (y = 32..48) ---- */
+    /* Twin laser flanking bars */
+    neon_seg(20, 40, 74, 40, x_max, bloom, halo, K_GRID_HI);
+    neon_seg(166, 40, 220, 40, x_max, bloom, halo, K_GRID_HI);
+    /* T (x=84..100) */
+    neon_seg(84, 32, 100, 32, x_max, bloom, halo, core);
+    neon_seg(92, 32, 92, 48, x_max, bloom, halo, core);
+    /* H (x=112..128) */
+    neon_seg(112, 32, 112, 48, x_max, bloom, halo, core);
+    neon_seg(128, 32, 128, 48, x_max, bloom, halo, core);
+    neon_seg(115, 40, 125, 40, x_max, bloom, halo, hot); /* signature floating inner bar */
+    /* E (x=140..156) */
+    neon_seg(140, 32, 156, 32, x_max, bloom, halo, core);
+    neon_seg(140, 32, 140, 48, x_max, bloom, halo, core);
+    neon_seg(144, 40, 153, 40, x_max, bloom, halo, hot);
+    neon_seg(140, 48, 156, 48, x_max, bloom, halo, core);
+
+    /* ---- HUGE iconic double-line hollow TRON: Legacy "G R I D" (y = 58..108) ---- */
+    /* Each letter uses parallel double-walled neon tubes (gap = 5 px) + 45-degree chamfers! */
+
+    /* === G (x = 16..64, y = 58..108) === */
+    /* Outer shell */
+    neon_seg(22, 58, 62, 58, x_max, bloom, halo, hot);  /* top */
+    neon_seg(16, 64, 22, 58, x_max, bloom, halo, core); /* top-left chamfer */
+    neon_seg(16, 64, 16, 102, x_max, bloom, halo, core);/* left */
+    neon_seg(16, 102, 22, 108, x_max, bloom, halo, core);/* bot-left chamfer */
+    neon_seg(22, 108, 58, 108, x_max, bloom, halo, hot);/* bottom */
+    neon_seg(58, 108, 64, 102, x_max, bloom, halo, core);/* bot-right chamfer */
+    neon_seg(64, 82, 64, 102, x_max, bloom, halo, core);/* right lower */
+    neon_seg(42, 82, 64, 82, x_max, bloom, halo, hot);  /* crossbar top */
+    /* Inner parallel TRON neon wall */
+    neon_seg(25, 64, 62, 64, x_max, bloom, halo, core);
+    neon_seg(22, 67, 25, 64, x_max, bloom, halo, core);
+    neon_seg(22, 67, 22, 99, x_max, bloom, halo, core);
+    neon_seg(22, 99, 25, 102, x_max, bloom, halo, core);
+    neon_seg(25, 102, 55, 102, x_max, bloom, halo, core);
+    neon_seg(55, 102, 58, 99, x_max, bloom, halo, core);
+    neon_seg(58, 88, 58, 99, x_max, bloom, halo, core);
+    neon_seg(42, 88, 58, 88, x_max, bloom, halo, core);
+    neon_seg(42, 82, 42, 88, x_max, bloom, halo, hot);  /* end cap */
+
+    /* === R (x = 76..124, y = 58..108) === */
+    /* Left double-walled pillar */
+    neon_seg(76, 58, 76, 108, x_max, bloom, halo, core);
+    neon_seg(82, 64, 82, 108, x_max, bloom, halo, core);
+    neon_seg(76, 108, 82, 108, x_max, bloom, halo, core);
+    /* Top bowl (outer + inner parallel) */
+    neon_seg(76, 58, 116, 58, x_max, bloom, halo, hot);
+    neon_seg(116, 58, 122, 64, x_max, bloom, halo, core);
+    neon_seg(122, 64, 122, 78, x_max, bloom, halo, core);
+    neon_seg(116, 84, 122, 78, x_max, bloom, halo, core);
+    neon_seg(88, 84, 116, 84, x_max, bloom, halo, hot); /* signature open TRON gap */
+    neon_seg(82, 64, 113, 64, x_max, bloom, halo, core);
+    neon_seg(113, 64, 116, 67, x_max, bloom, halo, core);
+    neon_seg(116, 67, 116, 75, x_max, bloom, halo, core);
+    neon_seg(113, 78, 116, 75, x_max, bloom, halo, core);
+    neon_seg(88, 78, 113, 78, x_max, bloom, halo, core);
+    /* Sweeping diagonal double-line R leg */
+    neon_seg(96, 84, 118, 108, x_max, bloom, halo, core);
+    neon_seg(104, 84, 124, 108, x_max, bloom, halo, hot);
+    neon_seg(118, 108, 124, 108, x_max, bloom, halo, hot);
+
+    /* === I (x = 138..154, y = 58..108) === */
+    /* Signature TRON split vertical double-tube with Clu accent core! */
+    neon_seg(140, 58, 152, 58, x_max, bloom, halo, hot);
+    neon_seg(140, 58, 140, 108, x_max, bloom, halo, core);
+    neon_seg(146, 64, 146, 102, x_max, bloom, halo, hot); /* inner neon spine */
+    neon_seg(152, 58, 152, 108, x_max, bloom, halo, core);
+    neon_seg(140, 108, 152, 108, x_max, bloom, halo, hot);
+
+    /* === D (x = 166..222, y = 58..108) === */
+    /* Outer chamfered shield */
+    neon_seg(166, 58, 210, 58, x_max, bloom, halo, hot);
+    neon_seg(210, 58, 222, 70, x_max, bloom, halo, core);
+    neon_seg(222, 70, 222, 96, x_max, bloom, halo, core);
+    neon_seg(210, 108, 222, 96, x_max, bloom, halo, core);
+    neon_seg(166, 108, 210, 108, x_max, bloom, halo, hot);
+    neon_seg(166, 58, 166, 108, x_max, bloom, halo, core);
+    /* Inner parallel TRON wall */
+    neon_seg(172, 64, 207, 64, x_max, bloom, halo, core);
+    neon_seg(207, 64, 216, 73, x_max, bloom, halo, core);
+    neon_seg(216, 73, 216, 93, x_max, bloom, halo, core);
+    neon_seg(207, 102, 216, 93, x_max, bloom, halo, core);
+    neon_seg(172, 102, 207, 102, x_max, bloom, halo, core);
+    neon_seg(172, 64, 172, 102, x_max, bloom, halo, core);
+}
+
+/* Render 2-bit anti-aliased REX creator signature in glowing TRON Clu-Amber / Gold neon */
+static void draw_rex_sig(int32_t x0, int32_t y0, int alpha)
+{
+    int32_t x, y;
+    if (alpha <= 0) return;
+    /* Pass 1: subtle wide bloom around bright core pixels for laser-etched glow */
+    uint32_t ba = (uint32_t)((alpha * 7) >> 4);
+    for (y = 0; y < REX_SIG_H; y++) {
+        for (x = 0; x < REX_SIG_W; x++) {
+            uint32_t idx = (uint32_t)(y * REX_SIG_W + x);
+            uint32_t lvl = (REX_SIG_DATA[idx >> 2] >> ((idx & 3u) * 2u)) & 3u;
+            if (lvl == 3u) {
+                px_blend(x0 + x - 1, y0 + y, K_CLU_HALO, ba);
+                px_blend(x0 + x + 1, y0 + y, K_CLU_HALO, ba);
+                px_blend(x0 + x, y0 + y - 1, K_CLU_HALO, ba);
+                px_blend(x0 + x, y0 + y + 1, K_CLU_HALO, ba);
+            }
+        }
+    }
+    /* Pass 2: crisp anti-aliased neon signature strokes */
+    for (y = 0; y < REX_SIG_H; y++) {
+        for (x = 0; x < REX_SIG_W; x++) {
+            uint32_t idx = (uint32_t)(y * REX_SIG_W + x);
+            uint32_t lvl = (REX_SIG_DATA[idx >> 2] >> ((idx & 3u) * 2u)) & 3u;
+            if (!lvl) continue;
+            uint16_t c = (lvl == 3u) ? K_CLU_HOT : (lvl == 2u) ? K_CLU : K_CLU_HALO;
+            uint32_t a = (uint32_t)((alpha * (lvl == 3u ? 16 : lvl == 2u ? 13 : 8)) >> 4);
+            px_blend(x0 + x, y0 + y, c, a);
+        }
+    }
+}
+
+static void draw_splash(void)
+{
+    uint32_t f = ui.frame;
+    int i;
+    /* --- TOP HALF (y = 0..135): Deep Sky + Identity Disc + "THE GRID" Logo + Horizon Beam --- */
+    cv_begin(240, 136, K_BG);
+    /* Atmospheric indigo-to-cyan sky gradient */
+    for (i = 0; i < 128; i += 2) {
+        int t = (i * 16) / 128;
+        uint16_t sc = t < 8 ? mix16(K_BG, K_SKY_MID, t * 2) : mix16(K_SKY_MID, K_SKY_HOR, (t - 8) * 2);
+        cv_rect(0, i, 240, 2, sc);
+    }
+    /* Subtle background rotating TRON Identity Disc behind logo */
+    if (f > 18u) {
+        int dglow = (int)fm_minf((float)(f - 18u) * 0.4f, 12.0f);
+        uint16_t dc = mix16(K_SKY_MID, K_GRID_HI, dglow);
+        float rot = (float)f * 0.045f;
+        for (i = 0; i < 24; i++) {
+            float a0 = rot + (float)i * (FM_TWO_PI / 24.0f);
+            float a1 = a0 + (FM_TWO_PI / 24.0f) * 0.72f;
+            if ((i & 3) == 0) continue; /* signature Identity Disc arc gaps */
+            cv_line(120 + (int32_t)(fm_sinf(a0) * 52.0f), 82 - (int32_t)(fm_cosf(a0) * 52.0f),
+                    120 + (int32_t)(fm_sinf(a1) * 52.0f), 82 - (int32_t)(fm_cosf(a1) * 52.0f), dc);
+            cv_line(120 + (int32_t)(fm_sinf(a0) * 44.0f), 82 - (int32_t)(fm_cosf(a0) * 44.0f),
+                    120 + (int32_t)(fm_sinf(a1) * 44.0f), 82 - (int32_t)(fm_cosf(a1) * 44.0f), K_GRID_DIM);
+        }
+    }
+    /* Reveal & pulse THE GRID vector logo */
+    if (f >= 22u) {
+        int32_t x_max = (int32_t)((f - 22u) * 6u);
+        if (x_max > 240) x_max = 240;
+        int pulse = 13 + (int)(3.0f * fm_sinf((float)f * 0.14f));
+        if (f < 48u) pulse = (int)((f - 22u) * 16u / 26u);
+        draw_tron_wordmark(x_max, pulse);
+    }
+    /* Blazing electric cyan horizon laser beam (y = 128) */
+    {
+        int32_t span = (int32_t)(f * 6u);
+        if (span > 120) span = 120;
+        cv_rect(120 - span, 125, span * 2, 7, K_CYAN_BLOOM);
+        cv_rect(120 - span, 127, span * 2, 3, K_CYAN);
+        cv_rect(120 - span, 128, span * 2, 1, K_CYAN_HOT);
+        if (span < 118) {
+            cv_disc(120 - span, 128, 3, K_CYAN_HOT);
+            cv_disc(120 + span, 128, 3, K_CYAN_HOT);
+        }
+    }
+    cv_blit(0, 0);
+
+    /* --- BOTTOM HALF (y = 136..239): Unfolding 3D Grid + Twin Racing Light Cycles + Tagline --- */
+    cv_begin(240, 104, K_BG);
+    /* Horizon glow fade on floor */
+    for (i = 0; i < 24; i += 2)
+        cv_rect(0, i, 240, 2, mix16(K_SKY_HOR, K_BG, (i * 16) / 24));
+
+    if (f > 16u) {
+        int32_t max_y = (int32_t)((f - 16u) * 3u);
+        if (max_y > 103) max_y = 103;
+        /* Converging 3D floor grid */
+        for (i = -6; i <= 6; i++) {
+            int32_t xt = 120 + i * 10;
+            int32_t xb = 120 + i * 48;
+            cv_line(xt, 0, xt + ((xb - xt) * max_y) / 104, max_y, (i == 0) ? K_GRID_HI : K_GRID);
+        }
+        /* Scrolling speed lines */
+        float ph = (float)(f % 24u) * (1.0f / 24.0f);
+        for (i = 0; i < 6; i++) {
+            float t = ((float)i + ph) * (1.0f / 6.0f);
+            int32_t y = (int32_t)(t * t * 98.0f);
+            if (y <= max_y)
+                cv_rect(0, y, 240, 1, mix16(K_GRID_DIM, K_GRID_HI, 4 + (int)(t * 12.0f)));
+        }
+    }
+    /* Twin Light Cycles streaking across just beneath the horizon from frame 45! */
+    if (f > 45u) {
+        int32_t t = (int32_t)(f - 45u);
+        int32_t cx = -10 + (t * 4) % 340;
+        int32_t ct = cx - 90;
+        if (ct < 0) ct = 0;
+        if (cx > 0 && ct < 240) {
+            int32_t cw = (cx < 240 ? cx : 240) - ct;
+            if (cw > 0) {
+                cv_rect(ct, 9, cw, 5, K_CYAN_BLOOM);
+                cv_rect(ct, 10, cw, 3, K_CYAN_HALO);
+                cv_rect(ct, 11, cw, 1, K_CYAN);
+            }
+            if (cx >= 2 && cx < 238) {
+                cv_rect(cx - 2, 9, 5, 5, K_CYAN);
+                cv_rect(cx - 1, 10, 3, 3, K_CYAN_HOT);
+            }
+        }
+        int32_t ox = 250 - (t * 4) % 340;
+        int32_t ot = ox + 90;
+        if (ot > 240) ot = 240;
+        if (ox < 240 && ot > 0) {
+            int32_t ox0 = ox > 0 ? ox : 0;
+            int32_t ow = ot - ox0;
+            if (ow > 0) {
+                cv_rect(ox0, 19, ow, 5, K_CLU_BLOOM);
+                cv_rect(ox0, 20, ow, 3, K_CLU_HALO);
+                cv_rect(ox0, 21, ow, 1, K_CLU);
+            }
+            if (ox > 2 && ox < 238) {
+                cv_rect(ox - 2, 19, 5, 5, K_CLU);
+                cv_rect(ox - 1, 20, 3, 3, K_CLU_HOT);
+            }
+        }
+    }
+    /* Glowing creator signature REX centered on the Grid floor (y = 28..86) */
+    if (f > 48u) {
+        int a = (int)fm_minf((float)(f - 48u) * 0.65f, 16.0f);
+        if (f > 80u) {
+            int p = 14 + (int)(2.0f * fm_sinf((float)f * 0.12f));
+            if (p < a) a = p;
+        }
+        draw_rex_sig((240 - REX_SIG_W) / 2, 28, a);
+    }
+    /* Crisp neon subtitle at bottom edge */
+    if (f > 40u) {
+        int a = (int)fm_minf((float)(f - 40u) * 0.6f, 16.0f);
+        text_c(120, 89, &FONT_XS, "LEGACY SYNTHESIS  //  FM-1", mix16(K_BG, K_CYAN, a));
+    }
+    cv_blit(0, 136);
+}
+
+/* ----------------------------------------------------- knob helpers --- */
+static int knob_get(int k)
+{
+    if (k < P_NPARAMS) return proj.par[k];
+    if (k == K_LEDS) return proj.leds;
+    if (k == K_CPU) return (int)plat_cpu_pct();
+    return 0;
+}
+
+static void knob_range(int k, int *lo, int *hi)
+{
+    if (k < P_NPARAMS) {
+        *lo = en_param_info(k)->lo;
+        *hi = en_param_info(k)->hi;
+    } else {
+        *lo = 0;
+        *hi = k == K_LEDS ? 2 : k == K_CPU ? 100 : 0;
+    }
+}
+
+static void knob_text(int k, char *b)
+{
+    int v = knob_get(k);
+    if (k < P_NPARAMS) {
+        en_param_text(k, v, b);
+    } else if (k == K_LEDS) {
+        const char *n = v == 2 ? "KEYS" : v ? "TRON" : "OFF";
+        while ((*b++ = *n++))
+            ;
+    } else if (k == K_CPU) {
+        itoa_u((uint32_t)v, b);
+        while (*b) b++;
+        *b++ = '%';
+        *b = 0;
+    } else {
+        b[0] = 0;
+    }
+}
+
+static void knob_set(int k, int v)
+{
+    int lo, hi;
+    if (k == K_CPU || k == K_NONE) return;
+    knob_range(k, &lo, &hi);
+    v = v < lo ? lo : v > hi ? hi : v;
+    if (v == knob_get(k)) return;
+    if (k < P_NPARAMS) {
+        proj.par[k] = (int16_t)v;
+        if (k == P_SCALE)
+            proj.pool = EN_SCALE_POOL[(unsigned)v < EN_NSCALES ? v : 0];
+        en_set(k, v);
+    } else if (k == K_LEDS) {
+        proj.leds = (uint8_t)v;
+    }
+    ui.knob_ripple = 12;
+    mark_dirty();
+}
+
+static int32_t accel(int role, int32_t s, int range)
+{
+    uint32_t now = plat_ms(), dt = now - ui.enc_t[role];
+    uint32_t a = (uint32_t)(s < 0 ? -s : s), m;
+    ui.enc_t[role] = now;
+    if (!a) return s;
+    if (a > 1) dt /= a;
+    ui.enc_run[role] = (uint8_t)(dt < 60u ? (ui.enc_run[role] + a > 255u ? 255u : ui.enc_run[role] + a) : a);
+    if (range <= 16 || ui.enc_run[role] < 4u) return s;
+    m = dt < 12u ? 6u : dt < 25u ? 4u : dt < 45u ? 2u : 1u;
+    return s * (int32_t)m;
+}
+
+static void turn(int role, int k, int32_t e)
+{
+    int lo, hi;
+    if (!e || k == K_NONE || k == K_CPU) return;
+    knob_range(k, &lo, &hi);
+    knob_set(k, knob_get(k) + accel(role, e, hi - lo));
+}
+
+/* ----------------------------------------------------- Light Cycles AI --- */
+static void spawn_burst(int16_t x, int16_t y, uint8_t clu_bias)
+{
+    static const float VX[8] = {2.4f, 1.7f, 0.0f, -1.7f, -2.4f, -1.7f, 0.0f, 1.7f};
+    static const float VY[8] = {0.0f, 1.7f, 2.2f, 1.7f, 0.0f, -1.7f, -2.2f, -1.7f};
+    int i;
+    ui.spark_x = x;
+    ui.spark_y = y;
+    ui.spark_ttl = 14;
+    for (i = 0; i < NSHARDS; i++) {
+        ui.shard[i].x = (float)x;
+        ui.shard[i].y = (float)y;
+        ui.shard[i].vx = VX[i] * (0.8f + (float)(ui_rand() & 7u) * 0.08f);
+        ui.shard[i].vy = VY[i] * (0.8f + (float)(ui_rand() & 7u) * 0.08f);
+        ui.shard[i].ttl = (uint8_t)(10 + (ui_rand() & 7u));
+        ui.shard[i].is_clu = (uint8_t)(clu_bias ? ((i & 1) == 0) : ((i & 1) != 0));
+    }
+}
+
+static void bike_push(bike_t *b, int16_t x, int16_t y)
 {
     int i;
-    for (i = 0; i < n - 1 && s[i]; i++)
-        d[i] = (char)(s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i]);
-    d[i] = 0;
+    if (b->tn < TRAIL_MAX) {
+        b->tx[b->tn] = x;
+        b->ty[b->tn] = y;
+        b->tn++;
+    } else {
+        for (i = 0; i < TRAIL_MAX - 1; i++) {
+            b->tx[i] = b->tx[i + 1];
+            b->ty[i] = b->ty[i + 1];
+        }
+        b->tx[TRAIL_MAX - 1] = x;
+        b->ty[TRAIL_MAX - 1] = y;
+    }
 }
 
-static uint16_t mix(uint16_t a, uint16_t b, int t)   /* t 0..16: a -> b */
+static void bike_init(bike_t *b, int16_t x, int16_t y, int8_t dx, int8_t dy)
 {
-    int r, g, bl;
-    if (t <= 0)
-        return a;
-    if (t >= 16)
-        return b;
-    r = ((a >> 11) * (16 - t) + (b >> 11) * t) / 16;
-    g = (((a >> 5) & 63) * (16 - t) + ((b >> 5) & 63) * t) / 16;
-    bl = ((a & 31) * (16 - t) + (b & 31) * t) / 16;
-    return (uint16_t)(r << 11 | g << 5 | bl);
+    b->x = x; b->y = y;
+    b->dx = dx; b->dy = dy;
+    b->tn = 0; b->glow = 14; b->cooldown = 0;
+    bike_push(b, x, y);
 }
-static int q16(float x) { return x <= 0.0f ? 0 : x >= 1.0f ? 16 : (int)(x * 16.0f + 0.5f); }
 
-static void tag(int32_t *x, const char *s, uint16_t bg, uint16_t fg)
+static void bike_turn90(bike_t *b)
 {
-    int32_t w = text_w(&FONT_XS, s) + 10;
-    cv_round(*x, 6, w, 16, 6, bg);
-    cv_text(*x + 5, 7, &FONT_XS, s, fg);
-    *x += w + 4;
+    if (b->dx != 0) {
+        int room_up = b->y - ARENA_Y0;
+        int room_dn = ARENA_Y1 - b->y;
+        int pick_up = (room_up > room_dn + 14) ? 1 : (room_dn > room_up + 14) ? 0 : (int)(ui_rand() & 1u);
+        b->dx = 0;
+        b->dy = pick_up ? -GRID_STEP : GRID_STEP;
+    } else {
+        int room_l = b->x - ARENA_X0;
+        int room_r = ARENA_X1 - b->x;
+        int pick_l = (room_l > room_r + 24) ? 1 : (room_r > room_l + 24) ? 0 : (int)(ui_rand() & 1u);
+        b->dx = pick_l ? -GRID_STEP : GRID_STEP;
+        b->dy = 0;
+    }
+    bike_push(b, b->x, b->y);
+    b->cooldown = 3;
 }
 
-/* the battery (plat_battery): 0 (low) .. 3 bars, 4 a USB host powers the FM-1, -1 not read yet. The
- * simulator's "battery N" (host.c) stands in for it */
-#ifdef PLAT_HOST
-static int8_t batt_host = -2;                  /* -2: plat_battery's */
-static int batt(void) { return batt_host > -2 ? batt_host : plat_battery(); }
-#else
-#define batt() plat_battery()
-#endif
-#define K_LOW RGB(196, 84, 52)                 /* the battery at one bar or none */
-#define BATT_W 20                              /* the body 18 wide and its nub */
-/* lying down at the header's right, its middle on the beat light's: three bars, rust at one or none; a
- * bolt instead on USB power; nothing until it is read */
+static void bikes_step(void)
+{
+    uint32_t pc = en_pulse_cnt, bc = en_bass_cnt, sc = en_spark_cnt;
+    int pulse_evt = (pc != ui.last_pulse_cnt);
+    int bass_evt  = (bc != ui.last_bass_cnt);
+    int spark_evt = (sc != ui.last_spark_cnt);
+    ui.last_pulse_cnt = pc;
+    ui.last_bass_cnt = bc;
+    ui.last_spark_cnt = sc;
+
+    if (pulse_evt) {
+        ui.bike[0].glow = 16;
+        if (ui.bike[0].cooldown == 0) bike_turn90(&ui.bike[0]);
+    }
+    if (bass_evt || ui.knob_ripple == 12) {
+        ui.bike[1].glow = 16;
+        if (ui.bike[1].cooldown == 0) bike_turn90(&ui.bike[1]);
+    }
+    /* Twinkling Data Spark stars in the upper cyber sky */
+    if (spark_evt) {
+        int idx = (int)(ui_rand() % 6u);
+        ui.sky_star_x[idx] = (uint8_t)(16 + (ui_rand() % 208u));
+        ui.sky_star_y[idx] = (uint8_t)(12 + (ui_rand() % 26u));
+        ui.sky_star_ttl[idx] = 24;
+    }
+
+    int bi;
+    for (bi = 0; bi < 2; bi++) {
+        bike_t *b = &ui.bike[bi];
+        if (b->cooldown > 0) b->cooldown--;
+        if (b->glow > 6) b->glow--;
+        int move = en_frozen ? ((ui.frame & 3u) == 0u) : (en_playing || b->glow > 8 || (ui.frame & 1u) == 0u);
+        if (!move) continue;
+        int16_t nx = (int16_t)(b->x + b->dx);
+        int16_t ny = (int16_t)(b->y + b->dy);
+        if (nx <= ARENA_X0 || nx >= ARENA_X1 || ny <= ARENA_Y0 || ny >= ARENA_Y1) {
+            bike_turn90(b);
+            nx = (int16_t)(b->x + b->dx);
+            ny = (int16_t)(b->y + b->dy);
+            if (nx < ARENA_X0) nx = ARENA_X0;
+            if (nx > ARENA_X1) nx = ARENA_X1;
+            if (ny < ARENA_Y0) ny = ARENA_Y0;
+            if (ny > ARENA_Y1) ny = ARENA_Y1;
+        }
+        b->x = nx; b->y = ny;
+        if (b->tn > 0) {
+            b->tx[b->tn - 1] = nx;
+            b->ty[b->tn - 1] = ny;
+        }
+        if (b->cooldown == 0 && (ui_rand() & 27u) == 0u)
+            bike_turn90(b);
+    }
+
+    /* Near-crossing Derezzed Impact burst */
+    int dx = ui.bike[0].x - ui.bike[1].x;
+    int dy = ui.bike[0].y - ui.bike[1].y;
+    if (dx * dx + dy * dy < 380 && ui.spark_ttl == 0)
+        spawn_burst((int16_t)((ui.bike[0].x + ui.bike[1].x) / 2), (int16_t)((ui.bike[0].y + ui.bike[1].y) / 2), 1);
+
+    if (ui.spark_ttl > 0) ui.spark_ttl--;
+    if (ui.knob_ripple > 0) ui.knob_ripple--;
+    for (bi = 0; bi < NSHARDS; bi++) {
+        if (ui.shard[bi].ttl > 0) {
+            ui.shard[bi].x += ui.shard[bi].vx;
+            ui.shard[bi].y += ui.shard[bi].vy;
+            ui.shard[bi].ttl--;
+        }
+    }
+    for (bi = 0; bi < 6; bi++)
+        if (ui.sky_star_ttl[bi] > 0) ui.sky_star_ttl[bi]--;
+}
+
+/* ----------------------------------------------------- input handling --- */
+static void set_view(int v)
+{
+    ui.view = (uint8_t)v;
+    ui.touched = -1;
+}
+
+static void set_scene(int i)
+{
+    project_scene(i);
+    project_apply();
+    en_seed(plat_ms());
+    spawn_burst(120, 88, 0);
+    ui.bike[0].glow = 16;
+    ui.bike[1].glow = 16;
+    say("SCENE", scene_name(proj.scene));
+    mark_dirty();
+}
+
+static void button(int b)
+{
+    int v;
+    for (v = 0; v < NVIEWS; v++)
+        if (VIEW_BTN[v] == b) { set_view(v); return; }
+    switch (b) {
+    case B_PLAY:
+        if (en_playing) {
+            en_play(0);
+            say("GRID", "STANDBY");
+        } else {
+            en_seed(plat_ms());
+            en_play(1);
+            say("LIGHT PULSE", "ACTIVE");
+        }
+        break;
+    case B_REC:
+        say("FREEZE", en_frozen ? "OFF" : "ENGAGED");
+        en_freeze(!en_frozen);
+        spawn_burst(120, 84, 1);
+        ui.bike[1].glow = 16;
+        break;
+    case B_SEL:
+        knob_set(P_CHORDMODE, !proj.par[P_CHORDMODE]);
+        say("KEYS", proj.par[P_CHORDMODE] ? "SMART CHORD" : "POLY");
+        break;
+    case B_EDIT:
+        en_next();
+        spawn_burst(ui.bike[0].x, ui.bike[0].y, 0);
+        ui.bike[0].glow = 16;
+        ui.bike[1].glow = 16;
+        say("NEXT CHORD", scene_name(proj.scene));
+        break;
+    case B_OCTDN:
+    case B_OCTUP:
+        knob_set(P_OCT, proj.par[P_OCT] + (b == B_OCTUP ? 1 : -1));
+        {
+            char t[10];
+            en_param_text(P_OCT, proj.par[P_OCT], t);
+            say("OCTAVE", t);
+        }
+        break;
+    case B_SAVE:
+        if (project_save() == 0) {
+            ui.dirty = 0;
+            say("SAVED", scene_name(proj.scene));
+        } else {
+            say("NOT SAVED", "FLASH ERROR");
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+static void midi_in(void)
+{
+    uint32_t pkt;
+    while (plat_midi_in(&pkt, 0)) {
+        uint32_t st = (pkt >> 8) & 0xFFu;
+        uint32_t d1 = (pkt >> 16) & 0x7Fu;
+        uint32_t d2 = (pkt >> 24) & 0x7Fu;
+        if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu) {
+            en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
+        } else if ((st & 0xF0u) == 0x90u) {
+            if (d2 > 0u) en_note_on((int)d1, (int)d2);
+            else en_note_off((int)d1);
+        } else if ((st & 0xF0u) == 0x80u) {
+            en_note_off((int)d1);
+        }
+    }
+}
+
+#define RESET_HOLD 1500u
+static void input(void)
+{
+    uint32_t btn = plat_buttons(), keys = plat_keys(), ch, i;
+    int32_t e;
+    ch = btn ^ ui.btn;
+    ui.btn = btn;
+    /* Any physical button or key skips the boot splash immediately */
+    if (!ui.splash_done && (btn || keys)) {
+        ui.splash_done = 1;
+        ui.sig[0] = ui.sig[1] = ui.sig[2] = 0;
+        lcd_fill(0, 0, 240, 240, K_BG);
+    }
+    for (i = 0; i < NB; i++) {
+        uint32_t m = 1u << i;
+        if (!(ch & m)) continue;
+        if (btn & m) {
+            ui.btn_used &= ~m;
+            ui.down_t[i] = plat_ms();
+            if (i == B_SAVE) ui.reset_done = 0;
+            if (i == B_PLAY || i == B_REC || i == B_EDIT)
+                button((int)i);
+        } else if (!(ui.btn_used & m) && i != B_PLAY && i != B_REC && i != B_EDIT) {
+            button((int)i);
+        }
+    }
+
+    ch = keys ^ ui.keys;
+    ui.keys = keys;
+    for (i = 0; i < NKEYS; i++) {
+        if (!(ch >> i & 1u)) continue;
+        int note = 53 + (int)i + proj.par[P_OCT] * 12;
+        if (keys >> i & 1u) en_note_on(note, 110);
+        else en_note_off(note);
+    }
+
+    if (btn || keys || ch) ui.act_t = plat_ms();
+    midi_in();
+
+    if ((e = plat_enc(EN_SELECT)) != 0) {
+        if (!ui.splash_done) { ui.splash_done = 1; ui.sig[0] = ui.sig[1] = ui.sig[2] = 0; }
+        if (btn >> B_HOME & 1u) {
+            turn(EN_SELECT, P_TEMPO, e);
+            ui.btn_used |= 1u << B_HOME;
+            char t[8];
+            itoa_u((uint32_t)proj.par[P_TEMPO], t);
+            say("TEMPO", t);
+        } else {
+            int v = (int)ui.view + (e > 0 ? 1 : -1);
+            if (v >= 0 && v < NVIEWS) set_view(v);
+        }
+        ui.turn_t = plat_ms();
+    }
+    if ((e = plat_enc(EN_ALGO)) != 0) {
+        if (ui.view == V_SEQ) {
+            int sc = (proj.par[P_SCALE] + (e > 0 ? 1 : -1) + EN_NSCALES) % EN_NSCALES;
+            knob_set(P_SCALE, sc);
+            say("SCALE", EN_SCALE_NAME[sc]);
+        } else {
+            int pt = (proj.par[P_ARPPAT] + (e > 0 ? 1 : -1) + EN_NARPPAT) % EN_NARPPAT;
+            knob_set(P_ARPPAT, pt);
+            say("PULSE", EN_ARPPAT_NAME[pt]);
+        }
+        ui.turn_t = plat_ms();
+    }
+    if ((e = plat_enc(EN_PRESET)) != 0) {
+        if (!ui.splash_done) { ui.splash_done = 1; ui.sig[0] = ui.sig[1] = ui.sig[2] = 0; }
+        set_scene(proj.scene + (e > 0 ? 1 : -1));
+        ui.turn_t = plat_ms();
+    }
+    if ((btn >> B_SAVE & 1u) && !ui.reset_done && plat_ms() - ui.down_t[B_SAVE] > RESET_HOLD) {
+        ui.reset_done = 1;
+        ui.btn_used |= 1u << B_SAVE;
+        project_scene_reset();
+        project_apply();
+        say("RESET", scene_name(proj.scene));
+        mark_dirty();
+    }
+    for (i = 0; i < 4; i++) {
+        if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
+            if (!ui.splash_done) { ui.splash_done = 1; ui.sig[0] = ui.sig[1] = ui.sig[2] = 0; }
+            turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
+            ui.touched = (int8_t)i;
+            ui.touch_until = plat_ms() + 1200u;
+            ui.act_t = ui.turn_t = plat_ms();
+        }
+    }
+}
+
+/* ------------------------------------------------------ screen: header --- */
 static void draw_batt(int32_t x, int b)
 {
-    static const int8_t BOLT[7][2] = {{10, 2}, {9, 2}, {8, 2}, {7, 5}, {9, 2}, {8, 2}, {7, 2}};
-    uint16_t c = b <= 1 ? K_LOW : K_DIM;
+    uint16_t c = b <= 1 ? K_CLU : K_CYAN;
     int i;
-    cv_round(x, 9, 18, 10, 2, c);
-    cv_rect(x + 1, 10, 16, 8, K_BG);
-    cv_rect(x + 18, 12, 2, 4, c);
+    cv_box(x, 9, 17, 10, c);
+    cv_rect(x + 17, 12, 2, 4, c);
     if (b == 4) {
-        for (i = 0; i < 7; i++)
-            cv_rect(x + BOLT[i][0], 10 + i, BOLT[i][1], 1, K_TEXT);
+        cv_rect(x + 7, 11, 3, 2, K_CYAN_HOT);
+        cv_rect(x + 6, 13, 5, 2, K_CYAN);
+        cv_rect(x + 7, 15, 3, 2, K_CYAN_HOT);
         return;
     }
     for (i = 0; i < b && i < 3; i++)
-        cv_rect(x + 2 + i * 5, 11, 4, 6, b <= 1 ? K_LOW : K_PAD);
-}
-static const char *batt_words(int b)
-{
-    static const char *const W[5] = {"Battery low", "Battery one third", "Battery two thirds", "Battery full",
-                                     "On USB power"};
-    return b >= 0 && b <= 4 ? W[b] : 0;
+        cv_rect(x + 2 + i * 5, 11, 4, 6, b <= 1 ? K_CLU : K_CYAN);
 }
 
-/* the header: the piece in a tag, its root and mode; on the right, the battery, the tempo with a slow
- * beat light (a play triangle while resting) and a dot while there is something unsaved. Messages take
- * its place for a moment. */
 static void draw_header(void)
 {
-    char t[24];
+    char t[28];
     int msg = plat_ms() < ui.msg_until;
-    uint32_t h = hash(hash(hash(2166136261u, proj.piece | (uint32_t)proj.par[P_ROOT] << 8 | (uint32_t)proj.pool << 12),
-                           en_playing | ui.dirty << 4 | (uint32_t)msg << 5 | (uint32_t)en_ext << 6 | (uint32_t)proj.par[P_MODE] << 8),
-                      (uint32_t)proj.par[P_TEMPO] | (ui.view == V_SETUP ? plat_cpu_pct() << 8 : 0u) |
-                      (uint32_t)(batt() + 1) << 24);
+    int b = plat_battery();
+    int frz = en_frozen;
+    uint32_t beat = (en_bars / 4u) & 1u;
+    uint32_t h = hash(hash(2166136261u, proj.scene | ((uint32_t)en_playing << 4) | ((uint32_t)frz << 5) |
+                                        ((uint32_t)ui.dirty << 6) | ((uint32_t)msg << 7) | ((uint32_t)en_ext << 8)),
+                      (uint32_t)proj.par[P_TEMPO] | (beat << 10) | ((uint32_t)(b + 1) << 12));
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
-    if (en_playing)
-        h = hash(h, (en_bars / 4u) & 1u);
-    if (h == ui.sig[0])
-        return;
+    if (h == ui.sig[0]) return;
     ui.sig[0] = h;
+
     cv_begin(240, HDR_H, K_BG);
+    uint16_t accent = frz ? K_CLU : K_CYAN;
+    uint16_t halo   = frz ? K_CLU_BLOOM : K_CYAN_BLOOM;
+    /* Glowing twin-row neon bottom scanline */
+    cv_rect(0, HDR_H - 2, 240, 1, halo);
+    cv_rect(0, HDR_H - 1, 240, 1, accent);
+
     if (msg) {
-        int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], K_TEXT);
-        cv_text(x + 8, 6, &FONT_B, ui.msg[1], K_ACC);
+        int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], K_CYAN);
+        cv_text(x + 8, 6, &FONT_B, ui.msg[1], K_CLU);
     } else {
-        int32_t x = 232, w;
-        if (batt() >= 0) {
-            x -= BATT_W;
-            draw_batt(x, batt());
-            x -= 6;
+        t[0] = '0';
+        t[1] = (char)('1' + proj.scene);
+        t[2] = ' ';
+        {
+            const char *sn = scene_name(proj.scene);
+            int k = 0;
+            while (sn[k] && k < 14) { t[3 + k] = sn[k]; k++; }
+            t[3 + k] = 0;
         }
-        if (ui.dirty) {                            /* unsaved */
-            cv_round(x - 5, 12, 5, 5, 2, K_DIM);
-            x -= 11;
-        }
-        if (en_ext) {
-            t[0] = 'E';
-            t[1] = 'X';
-            t[2] = 'T';
-            t[3] = 0;
-        } else {
-            itoa_u((uint32_t)proj.par[P_TEMPO], t);
-        }
-        if (ui.view == V_SETUP) {                 /* Setup: the audio load too */
-            char c[12] = "CPU ";
-            itoa_u(plat_cpu_pct(), c + 4);
-            x -= text_w(&FONT_XS, c);
-            cv_text(x, 8, &FONT_XS, c, K_DIM);
-            x -= 10;
-        }
+        int32_t pw = text_w(&FONT_B, t) + 14;
+        if (pw > 148) pw = 148;
+        cv_chamfer(4, 3, pw, 20, 4, K_PANEL, accent);
+        cv_text(11, 5, &FONT_B, t, frz ? K_CLU_HOT : K_CYAN_HOT);
+
+        int32_t x = 234;
+        if (b >= 0) { x -= 19; draw_batt(x, b); x -= 5; }
+        if (ui.dirty) { cv_rect(x - 4, 12, 4, 4, K_CLU); x -= 8; }
+        if (en_ext) { t[0] = 'E'; t[1] = 'X'; t[2] = 'T'; t[3] = 0; }
+        else itoa_u((uint32_t)proj.par[P_TEMPO], t);
         x -= text_w(&FONT_S, t);
         cv_text(x, 6, &FONT_S, t, en_playing ? K_TEXT : K_DIM);
-        x -= 16;
-        if (en_playing) {                         /* a slow beat light */
-            int on = ((en_bars / 4u) & 1u) == 0u;
-            cv_round(x, 9, 10, 10, 5, on ? K_PAD : K_PAD_T);
-        } else {
-            int32_t j;                            /* resting: a play triangle */
-            for (j = 0; j < 5; j++)
-                cv_rect(x + 2 + j, 9 + j, 1, 11 - 2 * j, K_DIM);
-        }
-        w = text_w(&FONT_B, piece_name(proj.piece)) + 12;   /* the piece, in a coral tag */
-        cv_round(4, 4, w, 20, 6, K_TEXT);
-        cv_text(10, 6, &FONT_B, piece_name(proj.piece), K_BG);
-        w += 10;                                  /* the root, then the mode, where they clear the right side */
-        if (w + text_w(&FONT_XS, EN_NOTE_NAME[proj.par[P_ROOT]]) + 4 <= x) {
-            w = cv_text(w, 8, &FONT_XS, EN_NOTE_NAME[proj.par[P_ROOT]], K_TEXT);
-            if (w + 3 + text_w(&FONT_XS, mode_name()) + 4 <= x)
-                cv_text(w + 3, 8, &FONT_XS, mode_name(), K_DIM);
-        }
+        x -= 13;
+        uint16_t dc = frz ? K_CLU : (en_playing ? (beat ? K_CYAN : K_GRID_HI) : K_GRID);
+        cv_rect(x + 3, 9, 2, 10, dc);
+        cv_rect(x + 1, 11, 6, 6, dc);
+        if (en_playing && beat)
+            cv_rect(x + 3, 13, 2, 2, K_CYAN_HOT);
     }
     cv_blit(0, 0);
 }
 
-/* the garden: the scale as a ring of twelve, the chord lit in it; the four bell loops around it, each
- * a ring of its steps with its notes on it and its playhead going round; the three pulses on the
- * right, the four layers' levels on the left */
-#define CX 120
-#define CY 84
-static const int32_t LOOP_R[EN_NLOOP] = {36, 43, 50, 57};
-
-static void polar(int32_t cx, int32_t cy, float r, int i, int n, int32_t *x, int32_t *y)
+/* ------------------------------------------- screen: HOME (THE GRID) --- */
+static void draw_bike_trail(const bike_t *b, uint16_t bloom, uint16_t halo, uint16_t core, uint16_t tip)
 {
-    float a = (float)i * (FM_TWO_PI / (float)n);  /* step i of n, clockwise from the top */
-    float sx = fm_sinf(a) * r, sy = fm_cosf(a) * r;
-    *x = cx + (int32_t)(sx + (sx < 0.0f ? -0.5f : 0.5f));
-    *y = cy - (int32_t)(sy + (sy < 0.0f ? -0.5f : 0.5f));
-}
-
-static const char *chord_now(char *nm)          /* the chord's name, as the garden shows it ("Em7") */
-{
-    int pcs[EN_NPAD + 1], k;
-    pcs[0] = en_chord_root;
-    for (k = 0; k < EN_NPAD; k++)
-        pcs[k + 1] = en_chord[k] % 12;
-    return en_chord_name(pcs, EN_NPAD + 1, nm);
-}
-
-static void draw_ring(void)
-{
-    uint32_t abs_pool = pool_abs(), chord = 0;
-    int i, l;
-    for (i = 0; i < EN_NPAD; i++)
-        chord |= 1u << (en_chord[i] % 12u);
-    for (l = 0; l < EN_NLOOP; l++) {
-        int len = EN_LOOP_LEN[l], s, pos = en_loop_pos[l], g = q16(en_loop_glow[l]);
-        for (s = 0; s < len; s++) {
-            int32_t x, y;
-            polar(CX, CY, (float)LOOP_R[l], s, len, &x, &y);
-            if (en_loop_note[l][s] >= 0)
-                cv_disc(x, y, 2, (s == pos && en_playing) ? mix(K_BELL, K_FROST, g / 2) : mix(K_BELL_T, K_BELL, 12));
-            else
-                cv_rect(x, y, 2, 2, K_LINE);
+    int i;
+    if (b->tn < 1) return;
+    for (i = 0; i < (int)b->tn - 1; i++) {
+        int age = (i * 16) / (b->tn > 1 ? b->tn - 1 : 1);
+        uint16_t bc = mix16(K_BG, bloom, 3 + (age * 13) / 16);
+        uint16_t hc = mix16(bloom, halo, 4 + (age * 12) / 16);
+        uint16_t cc = mix16(halo, core, 5 + (age * 11) / 16);
+        int32_t x0 = b->tx[i], y0 = b->ty[i];
+        int32_t x1 = b->tx[i + 1], y1 = b->ty[i + 1];
+        if (x0 == x1) {
+            int32_t ya = y0 < y1 ? y0 : y1;
+            int32_t h = (y0 < y1 ? y1 - y0 : y0 - y1) + 1;
+            cv_rect(x0 - 2, ya, 5, h, bc);
+            cv_rect(x0 - 1, ya, 3, h, hc);
+            cv_rect(x0, ya, 1, h, cc);
+        } else if (y0 == y1) {
+            int32_t xa = x0 < x1 ? x0 : x1;
+            int32_t w = (x0 < x1 ? x1 - x0 : x0 - x1) + 1;
+            cv_rect(xa, y0 - 2, w, 5, bc);
+            cv_rect(xa, y0 - 1, w, 3, hc);
+            cv_rect(xa, y0, w, 1, cc);
+        } else {
+            cv_line(x0, y0, x1, y1, cc);
         }
-        if (en_playing) {                        /* the playhead */
-            int32_t x, y;
-            polar(CX, CY, (float)LOOP_R[l], pos, len, &x, &y);
-            cv_disc(x, y, 1 + g / 6, mix(K_DIM, K_BELL, g));
+        /* Glowing 90-degree corner node spark */
+        if (i > 0 && age > 6) {
+            cv_rect(x0 - 1, y0 - 1, 3, 3, cc);
+            cv_pset(x0, y0, tip);
         }
     }
-    for (i = 0; i < 12; i++) {                  /* the scale: C at the top */
-        int32_t x, y;
-        int in = (int)(abs_pool >> i & 1u), ch = (int)(chord >> i & 1u);
-        polar(CX, CY, 24.0f, i, 12, &x, &y);
-        if (i == proj.par[P_ROOT])
-            cv_disc(x, y, 5, K_TEXT);           /* the root: ringed in ink */
-        if (ch)
-            cv_disc(x, y, 4, mix(K_PAD_T, K_PAD, 6 + q16(en_pad_level) * 10 / 16));
-        else if (in)
-            cv_disc(x, y, 3, mix(K_PAD_T, K_PAD, 7));
-        else
-            cv_disc(x, y, 1, K_LINE);
+    /* Blazing Light Cycle head + directional headlight flare cross */
+    int32_t hx = b->x, hy = b->y;
+    cv_rect(hx - 3, hy - 3, 7, 7, bloom);
+    cv_rect(hx - 2, hy - 2, 5, 5, halo);
+    cv_rect(hx - 1, hy - 1, 3, 3, b->glow > 10 ? tip : core);
+    cv_pset(hx, hy, K_TEXT);
+    cv_rect(hx - 4, hy, 9, 1, halo);
+    cv_rect(hx, hy - 4, 1, 9, halo);
+    cv_pset(hx + (b->dx > 0 ? 3 : b->dx < 0 ? -3 : 0), hy + (b->dy > 0 ? 3 : b->dy < 0 ? -3 : 0), tip);
+}
+
+static void draw_grid_arena(void)
+{
+    int i;
+    int frz = en_frozen;
+    uint16_t grid_c = frz ? mix16(K_GRID, K_CLU_HALO, 9) :
+                      mix16(K_GRID, K_GRID_HI, (int)(en_arp_glow * 12.0f) + (ui.knob_ripple > 0 ? 6 : 0));
+
+    /* 1. Atmospheric Midnight-to-Horizon Sky Gradient (y = 0..45) */
+    for (i = 0; i < 46; i += 2) {
+        int t = (i * 16) / 46;
+        uint16_t sc = frz ? mix16(K_BG, K_CLU_BLOOM, t) :
+                            (t < 8 ? mix16(K_SKY_TOP, K_SKY_MID, t * 2) : mix16(K_SKY_MID, K_SKY_HOR, (t - 8) * 2));
+        cv_rect(0, i, 240, 2, sc);
     }
-    {   /* the chord's name, in the middle */
+
+    /* Distant TRON Portal Arch & Neon City Skyline silhouettes */
+    {
+        uint16_t bldg = frz ? RGB(30, 12, 0) : RGB(0, 22, 42);
+        uint16_t win  = frz ? K_CLU_HALO : K_GRID_HI;
+        /* Left skyline cluster */
+        cv_rect(12, 26, 12, 20, bldg); cv_rect(15, 29, 2, 14, win);
+        cv_rect(26, 18, 10, 28, bldg); cv_rect(30, 21, 1, 22, win);
+        cv_rect(38, 30, 14, 16, bldg);
+        /* Right skyline cluster */
+        cv_rect(188, 28, 12, 18, bldg);
+        cv_rect(202, 16, 12, 30, bldg); cv_rect(207, 19, 2, 24, win);
+        cv_rect(216, 24, 14, 22, bldg); cv_rect(222, 27, 2, 16, win);
+        /* Iconic Portal Beam shooting upward from vanishing center on chords/sparks */
+        int beam_i = (int)(en_pad_level * 8.0f + en_spark_glow * 8.0f);
+        if (beam_i > 16) beam_i = 16;
+        if (beam_i > 2) {
+            uint16_t bc1 = mix16(K_SKY_MID, frz ? K_CLU_HALO : K_CYAN_BLOOM, beam_i);
+            uint16_t bc2 = mix16(K_SKY_HOR, frz ? K_CLU : K_CYAN, beam_i);
+            cv_rect(116, 0, 9, 46, bc1);
+            cv_rect(119, 0, 3, 46, bc2);
+            cv_rect(120, 0, 1, 46, frz ? K_CLU_HOT : K_CYAN_HOT);
+        }
+    }
+
+    /* Twinkling Data Spark stars in sky */
+    for (i = 0; i < 6; i++) {
+        if (ui.sky_star_ttl[i] > 0) {
+            int sx = ui.sky_star_x[i], sy = ui.sky_star_y[i];
+            uint16_t sc = mix16(K_SKY_MID, K_CYAN_HOT, (ui.sky_star_ttl[i] * 16) / 24);
+            cv_pset(sx, sy, sc);
+            if (ui.sky_star_ttl[i] > 12) {
+                cv_pset(sx - 1, sy, K_CYAN_HALO); cv_pset(sx + 1, sy, K_CYAN_HALO);
+                cv_pset(sx, sy - 1, K_CYAN_HALO); cv_pset(sx, sy + 1, K_CYAN_HALO);
+            }
+        }
+    }
+
+    /* 2. Glossy Floor Atmospheric Horizon Fade (y = 46..68) */
+    for (i = 0; i < 22; i += 2) {
+        uint16_t fc = mix16(frz ? K_CLU_BLOOM : K_CYAN_BLOOM, K_BG, (i * 16) / 22);
+        cv_rect(0, 46 + i, 240, 2, fc);
+    }
+
+    /* 3. Mirror-Reflected 12-Band Neon Horizon Spectrum (center-symmetric 24 bars!) */
+    {
+        uint16_t wc = frz ? K_CLU : K_CYAN;
+        uint16_t wh = frz ? K_CLU_HOT : K_CYAN_HOT;
+        for (i = 0; i < 12; i++) {
+            float e = fm_clampf(en_spec[i] * 1.18f, 0.0f, 1.0f);
+            int32_t bh = (int32_t)(e * 22.0f);
+            if (bh > 22) bh = 22;
+            int32_t xl = 114 - i * 9;
+            int32_t xr = 122 + i * 9;
+            if (bh > 0) {
+                uint16_t body = mix16(K_GRID_HI, wc, 4 + (bh * 12) / 22);
+                /* Rising bars above horizon */
+                cv_rect(xl, 45 - bh, 5, bh, body);
+                cv_rect(xr, 45 - bh, 5, bh, body);
+                /* Blazing peak cap */
+                cv_rect(xl, 45 - bh, 5, 1, wh);
+                cv_rect(xr, 45 - bh, 5, 1, wh);
+                /* Subtle mirror reflection into Grid floor below! */
+                int32_t rh = bh / 3;
+                if (rh > 0) {
+                    uint16_t refl = frz ? K_CLU_BLOOM : K_CYAN_BLOOM;
+                    cv_rect(xl, 47, 5, rh, refl);
+                    cv_rect(xr, 47, 5, rh, refl);
+                }
+            }
+        }
+    }
+
+    /* Blazing 3-row Neon Horizon Line (y = 45..47) */
+    cv_rect(0, 45, 240, 1, frz ? K_CLU_HALO : K_CYAN_HALO);
+    cv_rect(0, 46, 240, 1, frz ? K_CLU : K_CYAN);
+    cv_rect(0, 47, 240, 1, frz ? K_CLU_BLOOM : K_CYAN_BLOOM);
+
+    /* 4. 3D Perspective Grid Floor (y = 48..143) */
+    for (i = -6; i <= 6; i++) {
+        int32_t x_top = 120 + i * 10;
+        int32_t x_bot = 120 + i * 48;
+        uint16_t lc = (i == 0) ? (frz ? K_CLU : mix16(grid_c, K_CYAN, 7)) : grid_c;
+        cv_line(x_top, 48, x_bot, MAIN_H - 1, lc);
+    }
+    /* Smooth perspective horizontal lines racing forward at exact BPM */
+    {
+        float phase = frz ? 0.35f : en_beat_phase;
+        for (i = 0; i < 8; i++) {
+            float t = ((float)i + phase) * (1.0f / 8.0f);
+            float z = t * t;
+            int32_t y = 49 + (int32_t)(z * 94.0f);
+            if (y >= 49 && y < MAIN_H) {
+                uint16_t lc = mix16(K_GRID_DIM, grid_c, 4 + (int)(z * 12.0f));
+                cv_rect(0, y, 240, 1, lc);
+            }
+        }
+    }
+
+    /* 5. Dual Hyper-Luminous Reactive Light Cycles */
+    draw_bike_trail(&ui.bike[1], K_CLU_BLOOM, K_CLU_HALO, K_CLU, K_CLU_HOT);
+    draw_bike_trail(&ui.bike[0], K_CYAN_BLOOM, K_CYAN_HALO, K_CYAN, K_CYAN_HOT);
+
+    /* Expanding Derezzed Impact Diamond + Flying Shards */
+    if (ui.spark_ttl > 0) {
+        int32_t r = 16 - (int32_t)ui.spark_ttl;
+        int32_t sx = ui.spark_x, sy = ui.spark_y;
+        uint16_t sc = (ui.spark_ttl & 1u) ? K_CLU : K_CYAN_HOT;
+        cv_line(sx, sy - r, sx + r, sy, sc);
+        cv_line(sx + r, sy, sx, sy + r, sc);
+        cv_line(sx, sy + r, sx - r, sy, sc);
+        cv_line(sx - r, sy, sx, sy - r, sc);
+    }
+    for (i = 0; i < NSHARDS; i++) {
+        if (ui.shard[i].ttl > 0) {
+            int32_t px = (int32_t)ui.shard[i].x, py = (int32_t)ui.shard[i].y;
+            uint16_t c = ui.shard[i].is_clu ? K_CLU_HOT : K_CYAN_HOT;
+            cv_rect(px, py, 2, 2, c);
+        }
+    }
+
+    /* 6. Sleek Chamfered Corner HUD Badges (Chord + Scale + FREEZE/MODE) */
+    {
         char nm[16];
         chord_now(nm);
-        if (text_w(&FONT_B, nm) <= 38)
-            text_c(CX, CY - 8, &FONT_B, nm, en_frozen ? K_FROST : K_TEXT);
-        else
-            text_c(CX, CY - 6, &FONT_XS, nm, en_frozen ? K_FROST : K_TEXT);
+        int32_t cw = text_w(&FONT_B, nm) + 12;
+        cv_chamfer(5, 3, cw, 17, 3, K_PANEL, frz ? K_CLU : K_CYAN);
+        cv_text(11, 4, &FONT_B, nm, frz ? K_CLU_HOT : K_TEXT);
+
+        char sc[18];
+        const char *rn = EN_NOTE_NAME[proj.par[P_ROOT]];
+        const char *sn = EN_SCALE_NAME[proj.par[P_SCALE]];
+        int k = 0, j = 0;
+        while (rn[j]) sc[k++] = rn[j++];
+        sc[k++] = ' ';
+        j = 0;
+        while (sn[j] && k < 16) sc[k++] = sn[j++];
+        sc[k] = 0;
+        cv_text(cw + 11, 6, &FONT_XS, sc, K_DIM);
+
+        const char *tag = frz ? "FREEZE" : (proj.par[P_CHORDMODE] ? "CHORD" : "POLY");
+        int32_t tw = text_w(&FONT_XS, tag) + 12;
+        cv_chamfer(235 - tw, 3, tw, 16, 3, frz ? K_CLU_HALO : K_PANEL, frz ? K_CLU : K_GRID_HI);
+        cv_text(241 - tw, 5, &FONT_XS, tag, frz ? K_CLU_HOT : K_CYAN);
     }
 }
 
-static void draw_meters(void)                    /* left: the four layers */
+/* ------------------------------------------- screen: sub-pages --- */
+static void draw_pad_page(void)
 {
-    static const uint16_t C[4] = {K_PAD, K_BELL, K_BASS, K_PULSE}, T[4] = {K_PAD_T, K_BELL_T, K_BASS_T, K_PULSE_T};
-    float lv[4], bm = 0.0f, dm = 0.0f;
     int i;
-    for (i = 0; i < EN_NLOOP; i++)
-        bm = fm_maxf(bm, en_loop_glow[i]);
-    for (i = 0; i < EN_NDRUM; i++)
-        dm = fm_maxf(dm, en_drum_glow[i]);
-    lv[0] = en_pad_level * (float)proj.par[P_PAD] * 0.01f;
-    lv[1] = bm * (float)proj.par[P_BELLS] * 0.01f;
-    lv[2] = en_bass_level * (float)proj.par[P_BASS] * 0.01f;
-    lv[3] = dm * (float)proj.par[P_PULSE] * 0.01f;
-    for (i = 0; i < 4; i++) {
-        int32_t x = 10 + i * 11, h = (int32_t)(fm_clampf(lv[i], 0.0f, 1.0f) * 80.0f + 0.5f);
-        cv_round(x, 46, 7, 86, 3, T[i]);
-        if (h > 0)
-            cv_round(x, 46 + 86 - h - 2, 7, h + 2, 3, C[i]);
+    int frz = en_frozen;
+    cv_chamfer(8, 8, 224, 78, 5, K_PANEL, K_GRID_HI);
+    int32_t ax = 16 + (proj.par[P_ATTACK] * 78) / 100;
+    int32_t rx = 148 + (proj.par[P_RELEASE] * 74) / 100;
+    int32_t top_y = 22, bot_y = 80;
+    /* Neon envelope glow */
+    cv_line(16, bot_y, ax, top_y, K_CYAN);
+    cv_line(16, bot_y - 1, ax, top_y + 1, K_CYAN_HALO);
+    cv_line(ax, top_y, 148, top_y + 8, K_CYAN);
+    cv_line(148, top_y + 8, rx, bot_y, K_CYAN);
+    int32_t fx = 16 + (proj.par[P_ATTACK] * 92) / 100;
+    int32_t fy = 76 - (proj.par[P_CUTOFF] * 50) / 100;
+    cv_line(16, bot_y, fx, fy, K_CLU);
+    cv_line(fx, fy, 148, fy + 6, K_CLU);
+    cv_disc(ax, top_y, 3, K_CYAN_HOT);
+    cv_disc(fx, fy, 2, K_CLU_HOT);
+
+    cv_text(16, 12, &FONT_XS, proj.par[P_PADCOLOR] ? "ADAGIO STRINGS" : "CS-80 BRASS", K_CYAN_HOT);
+    cv_text(154, 12, &FONT_XS, "BLOOM", K_CLU);
+
+    for (i = 0; i < EN_NPAD; i++) {
+        int32_t x = 12 + i * 55;
+        int32_t w = (int32_t)(fm_clampf(en_pad_amp[i], 0.0f, 1.0f) * 44.0f);
+        cv_chamfer(x, 94, 50, 40, 4, K_PANEL, en_pad_amp[i] > 0.05f ? (frz ? K_CLU : K_CYAN) : K_GRID);
+        char nt[8];
+        int m = en_pad_note[i];
+        const char *nn = EN_NOTE_NAME[m % 12];
+        int k = 0;
+        while (nn[k]) { nt[k] = nn[k]; k++; }
+        nt[k++] = (char)('0' + (m / 12) - 1);
+        nt[k] = 0;
+        text_c(x + 25, 100, &FONT_S, nt, en_pad_amp[i] > 0.05f ? K_TEXT : K_DIM);
+        cv_rect(x + 3, 124, 44, 5, K_GRID_DIM);
+        if (w > 0) cv_rect(x + 3, 124, w, 5, frz ? K_CLU : K_CYAN);
     }
 }
 
-static void draw_pulse(void)                     /* right: the three Euclidean rings */
+static void draw_arp_page(void)
 {
-    int d;
-    for (d = 0; d < EN_NDRUM; d++) {
-        int32_t cx = 212, cy = 52 + d * 34, s, n = EN_DRUM_N[d];
-        int g = q16(en_drum_glow[d]);
-        uint32_t p = en_drum_pat[d];
-        for (s = 0; s < n; s++) {
-            int32_t x, y;
-            int cur = en_playing && s == en_drum_pos[d];
-            polar(cx, cy, 13.0f, s, n, &x, &y);
-            if ((p >> s & 1u) && en_pulse_rest)   /* sitting a few bars out: faded */
-                cv_disc(x, y, 2, K_LINE);
-            else if (p >> s & 1u)
-                cv_disc(x, y, cur ? 3 : 2, cur ? K_PULSE : mix(K_PULSE_T, K_PULSE, 10));
-            else if (cur)
-                cv_disc(x, y, 1, K_DIM);
-            else
-                cv_rect(x, y, 2, 2, K_LINE);
+    int s;
+    cv_chamfer(10, 6, 118, 22, 4, K_PANEL, K_CYAN);
+    cv_text(18, 9, &FONT_B, EN_ARPPAT_NAME[proj.par[P_ARPPAT]], K_CYAN_HOT);
+    if (en_arp_note > 0) {
+        char nt[8];
+        const char *nn = EN_NOTE_NAME[en_arp_note % 12];
+        int k = 0;
+        while (nn[k]) { nt[k] = nn[k]; k++; }
+        nt[k++] = (char)('0' + (en_arp_note / 12) - 1);
+        nt[k] = 0;
+        cv_chamfer(180, 6, 50, 22, 4, K_PANEL, K_CLU);
+        text_c(205, 9, &FONT_B, nt, K_CLU_HOT);
+    }
+
+    uint16_t mask = en_arp_mask;
+    for (s = 0; s < 16; s++) {
+        int32_t x = 11 + (s % 8) * 28;
+        int32_t y = 38 + (s / 8) * 34;
+        int active = (mask >> s) & 1u;
+        int now = en_playing && (en_arp_step == (uint8_t)s);
+        cv_chamfer(x, y, 24, 26, 3, now ? K_CLU_HALO : (active ? K_PANEL_HI : K_BG),
+                   now ? K_CLU_HOT : (active ? K_CYAN : K_GRID));
+        if (now) {
+            cv_rect(x + 4, y + 4, 16, 18, K_CLU);
+            cv_rect(x + 7, y + 8, 10, 10, K_CLU_HOT);
+        } else if (active) {
+            int32_t gw = (proj.par[P_GATE] * 16) / 100;
+            if (gw < 2) gw = 2;
+            cv_rect(x + 4, y + 18, gw, 4, K_CYAN);
         }
-        if (g)
-            cv_disc(cx, cy, 1 + g / 4, mix(K_BG, K_PULSE, g));
+    }
+
+    cv_text(12, 115, &FONT_XS, "GATE", K_DIM);
+    cv_chamfer(48, 114, 180, 14, 3, K_PANEL, K_GRID_HI);
+    cv_rect(51, 117, (proj.par[P_GATE] * 174) / 100, 8, K_CYAN);
+}
+
+static void draw_bass_page(void)
+{
+    int i;
+    cv_chamfer(8, 8, 224, 76, 5, K_PANEL, K_CLU);
+    float drv = (float)proj.par[P_DRIVE] * 0.01f;
+    float lvl = fm_maxf(en_bass_level, 0.25f);
+    int32_t py = 48;
+    for (i = 0; i < 212; i += 2) {
+        float t = (float)i * (FM_TWO_PI / 72.0f) + (float)ui.frame * 0.16f;
+        float w = fm_tanhf((fm_sinf(t) * 0.7f + (t - fm_floorf(t / FM_TWO_PI) * FM_TWO_PI - FM_PI) * 0.18f) * (1.0f + 3.0f * drv));
+        int32_t y = 48 - (int32_t)(w * 26.0f * lvl);
+        if (i > 0) {
+            cv_line(14 + i - 2, py + 1, 14 + i, y + 1, K_CLU_HALO);
+            cv_line(14 + i - 2, py, 14 + i, y, K_CLU_HOT);
+        }
+        py = y;
+    }
+    cv_text(16, 13, &FONT_XS, "GRID SUB + DRIVE", K_CLU);
+    if (en_bass_note > 0) {
+        char nt[8];
+        const char *nn = EN_NOTE_NAME[en_bass_note % 12];
+        int k = 0;
+        while (nn[k]) { nt[k] = nn[k]; k++; }
+        nt[k++] = (char)('0' + (en_bass_note / 12) - 1);
+        nt[k] = 0;
+        cv_text(192, 13, &FONT_S, nt, K_CYAN_HOT);
+    }
+
+    cv_text(12, 94, &FONT_XS, "SIDECHAIN PUMP", K_DIM);
+    cv_chamfer(12, 106, 102, 16, 3, K_PANEL, K_GRID_HI);
+    cv_rect(15, 109, (int32_t)(en_pump_val * 96.0f), 10, K_CYAN);
+
+    cv_text(126, 94, &FONT_XS, "LFO SWEEP", K_DIM);
+    cv_chamfer(126, 106, 104, 16, 3, K_PANEL, K_GRID_HI);
+    int32_t lx = 178 + (int32_t)(en_lfo_val * 44.0f);
+    cv_rect(lx - 4, 109, 8, 10, K_CLU);
+}
+
+static void draw_disc_page(void)
+{
+    int i;
+    int frz = en_frozen;
+    int32_t cx = 68, cy = 72;
+    uint32_t ap = pool_abs();
+    uint32_t ch = 0;
+    for (i = 0; i < EN_NPAD; i++) ch |= 1u << (en_chord[i] % 12u);
+
+    /* Animated outer TRON Identity Disc rotating neon ring */
+    float rot = (float)ui.frame * 0.03f;
+    for (i = 0; i < 24; i++) {
+        if ((i % 6) == 0) continue;
+        float a0 = rot + (float)i * (FM_TWO_PI / 24.0f);
+        float a1 = a0 + (FM_TWO_PI / 24.0f) * 0.78f;
+        cv_line(cx + (int32_t)(fm_sinf(a0) * 56.0f), cy - (int32_t)(fm_cosf(a0) * 56.0f),
+                cx + (int32_t)(fm_sinf(a1) * 56.0f), cy - (int32_t)(fm_cosf(a1) * 56.0f),
+                frz ? K_CLU : K_CYAN);
+        cv_line(cx + (int32_t)(fm_sinf(a0) * 53.0f), cy - (int32_t)(fm_cosf(a0) * 53.0f),
+                cx + (int32_t)(fm_sinf(a1) * 53.0f), cy - (int32_t)(fm_cosf(a1) * 53.0f),
+                frz ? K_CLU_HALO : K_CYAN_HALO);
+    }
+
+    int32_t px[12], py[12];
+    for (i = 0; i < 12; i++) {
+        float a = (float)i * (FM_TWO_PI / 12.0f);
+        px[i] = cx + (int32_t)(fm_sinf(a) * 42.0f);
+        py[i] = cy - (int32_t)(fm_cosf(a) * 42.0f);
+    }
+    for (i = 0; i < 12; i++)
+        cv_line(px[i], py[i], px[(i + 1) % 12], py[(i + 1) % 12], K_GRID);
+
+    for (i = 0; i < EN_NPAD; i++) {
+        int a = en_chord[i] % 12;
+        int b = en_chord[(i + 1) % EN_NPAD] % 12;
+        cv_line(px[a], py[a], px[b], py[b], frz ? K_CLU : K_CYAN_HALO);
+    }
+    for (i = 0; i < 12; i++) {
+        int is_root = (i == proj.par[P_ROOT]);
+        int is_ch   = (int)((ch >> i) & 1u);
+        int is_in   = (int)((ap >> i) & 1u);
+        if (is_root) { cv_disc(px[i], py[i], 5, K_CLU); cv_disc(px[i], py[i], 2, K_CLU_HOT); }
+        else if (is_ch) { cv_disc(px[i], py[i], 4, K_CYAN); cv_pset(px[i], py[i], K_CYAN_HOT); }
+        else if (is_in) cv_disc(px[i], py[i], 2, K_GRID_HI);
+        else cv_pset(px[i], py[i], K_DIM);
+    }
+    {
+        char nm[16];
+        chord_now(nm);
+        text_c(cx, cy - 7, &FONT_B, nm, frz ? K_CLU_HOT : K_TEXT);
+    }
+
+    for (i = 0; i < EN_NSCENES; i++) {
+        int32_t y = 8 + i * 16;
+        int sel = (i == proj.scene);
+        if (sel) cv_chamfer(134, y - 1, 100, 15, 3, K_PANEL_HI, K_CYAN);
+        cv_text(139, y + 1, &FONT_XS, en_scene_name(i), sel ? K_CYAN_HOT : K_DIM);
     }
 }
 
-/* a button's card (help_tick): its name, then what it does, in the garden's place. A line starting with a
- * space goes on from the one before (a screen reader joins them: sp_line) */
-#define HELP_LINES 4
-static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
-                                          "PLAY", "REC", "OCT-", "OCT+"};
-static int help_lines(int b, const char *l[HELP_LINES])
+static void draw_fx_page(void)
 {
-    int n = 0;
-#define L(t) (l[n++] = (t))
-    switch (b) {
-    case B_HOME: L("THE GARDEN"); L("TEMPO, EVOLVE, MOTION, DRIFT"); L("+ SELECT: TEMPO"); break;
-    case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L("COLOUR"); break;
-    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L("OCTAVE"); break;
-    case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
-    case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
-    case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE"); break;
-    case B_GLO: L("SETUP"); L("ROOT, TUNE, MIDI OUT, LIGHTS"); break;
-    case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
-    case B_REC: L("FREEZE: THE CHORD HOLDS"); L(" AND THE REVERB RINGS ON"); L("AGAIN: THAW"); break;
-    case B_OCTDN: L("THE BELLS AN OCTAVE DOWN"); L("WITH OCT+, 5 S: UPDATE MODE"); break;
-    case B_OCTUP: L("THE BELLS AN OCTAVE UP"); L("WITH OCT-, 5 S: UPDATE MODE"); break;
-    case B_SAVE: L("SAVES ALL EIGHT PIECES"); L("KEEP HOLDING: THE PIECE"); L(" BACK TO ITS RECIPE"); break;
-    default: break;
+    int32_t cx = 120, cy = 72;
+    int frz = en_frozen;
+    int32_t r_rev = 20 + (proj.par[P_REVERB] * 36) / 100;
+    int32_t r_shm = 12 + (proj.par[P_SHIMMER] * 26) / 100 + (int32_t)(en_spark_glow * 8.0f);
+    int i;
+    float rot = (float)ui.frame * 0.025f;
+    for (i = 0; i < 16; i++) {
+        float a0 = rot + (float)i * (FM_TWO_PI / 16.0f);
+        float a1 = rot + (float)(i + 1) * (FM_TWO_PI / 16.0f);
+        cv_line(cx + (int32_t)(fm_sinf(a0) * (float)r_rev), cy - (int32_t)(fm_cosf(a0) * (float)r_rev),
+                cx + (int32_t)(fm_sinf(a1) * (float)r_rev), cy - (int32_t)(fm_cosf(a1) * (float)r_rev),
+                frz ? K_CLU : K_CYAN);
+        cv_line(cx + (int32_t)(fm_sinf(a0) * (float)r_shm), cy - (int32_t)(fm_cosf(a0) * (float)r_shm),
+                cx + (int32_t)(fm_sinf(a1) * (float)r_shm), cy - (int32_t)(fm_cosf(a1) * (float)r_shm),
+                en_spark_glow > 0.25f ? K_CYAN_HOT : K_GRID_HI);
     }
-#undef L
-    return n;
+    int32_t dspan = 30 + (proj.par[P_DELAY] * 70) / 100;
+    int ping = (en_arp_step & 1u) != 0u;
+    cv_line(cx - dspan, cy, cx + dspan, cy, K_GRID);
+    cv_disc(cx - dspan, cy, ping ? 3 : 6, ping ? K_CYAN_HALO : K_CLU);
+    cv_disc(cx + dspan, cy, ping ? 6 : 3, ping ? K_CLU : K_CYAN_HALO);
+    if (!ping) cv_disc(cx - dspan, cy, 2, K_CLU_HOT);
+    else cv_disc(cx + dspan, cy, 2, K_CLU_HOT);
+
+    text_c(cx, 8, &FONT_XS, frz ? "CATHEDRAL FROZEN" : "DIGITAL CATHEDRAL", frz ? K_CLU : K_CYAN_HOT);
+    text_c(cx, 124, &FONT_XS, EN_DTIME_NAME[proj.par[P_DTIME]], K_DIM);
 }
 
-static void draw_help(void)
+static void draw_sys_page(void)
 {
-    const char *l[HELP_LINES];
-    int n = help_lines(ui.help - 1, l), k;
-    cv_round(16, 14, 208, 116, 6, K_PANEL);
-    cv_round(16, 14, 208, 26, 6, K_TEXT);
-    cv_rect(16, 34, 208, 6, K_TEXT);
-    text_c(120, 18, &FONT_B, BTN_LABEL[ui.help - 1], K_BG);
-    for (k = 0; k < n; k++)
-        text_c(120, 56 + k * 20, &FONT_S, l[k] + (l[k][0] == ' '), K_TEXT);
+    uint32_t cpu = plat_cpu_pct();
+    int hp = plat_headphones();
+    cv_chamfer(8, 8, 224, 126, 6, K_PANEL, K_CYAN);
+    cv_text(18, 16, &FONT_B, "THE GRID  v" EN_VERSION, K_CYAN_HOT);
+    cv_text(18, 35, &FONT_XS, "TRON: LEGACY CINEMATIC SYNTH", K_DIM);
+
+    char ct[16] = "CPU LOAD ";
+    itoa_u(cpu, ct + 9);
+    {
+        int k = 9;
+        while (ct[k]) k++;
+        ct[k++] = '%';
+        ct[k] = 0;
+    }
+    cv_text(18, 55, &FONT_XS, ct, cpu > 80u ? K_CLU : K_TEXT);
+    cv_chamfer(18, 69, 204, 14, 3, K_BG, K_GRID_HI);
+    {
+        int32_t cw = (int32_t)(cpu > 100u ? 100u : cpu) * 198 / 100;
+        cv_rect(21, 72, cw, 8, cpu > 80u ? K_CLU : K_CYAN);
+    }
+
+    cv_text(18, 92, &FONT_XS, hp == 1 ? "OUT: HEADPHONES" : "OUT: SPEAKER / LINE", K_CYAN);
+    cv_text(18, 110, &FONT_XS, "SEL:CHORD  REC:FREEZE  EDIT:NEXT", K_DIM);
 }
 
 static void draw_main(void)
 {
-    uint32_t h = hash(2166136261u, pool_abs() | (uint32_t)proj.par[P_ROOT] << 12 | (uint32_t)en_frozen << 16 | proj.piece << 24 |
-                                        (uint32_t)en_playing << 17 | (uint32_t)proj.par[P_MODE] << 20), i;
-    if (ui.frame % 3u)                           /* the garden moves slowly: 20 frames a second is plenty */
+    bikes_step();
+    if ((ui.frame & 1u) != 0u && ui.sig[1] != 0u)
         return;
-    if (ui.help) {
-        h = hash(0x48454C50u, ui.help);
-        if (h != ui.sig[1]) {
-            ui.sig[1] = h;
-            cv_begin(240, MAIN_H, K_BG);
-            draw_help();
-            cv_blit(0, MAIN_Y);
-        }
-        return;
-    }
-    for (i = 0; i < EN_NPAD; i++)
-        h = hash(h, en_chord[i]);
-    for (i = 0; i < EN_NLOOP; i++) {
-        uint32_t s;
-        h = hash(h, en_loop_pos[i] | (uint32_t)q16(en_loop_glow[i]) << 8);
-        for (s = 0; s < EN_LOOP_LEN[i]; s++)
-            h = hash(h, (uint32_t)(en_loop_note[i][s] >= 0));
-    }
-    for (i = 0; i < EN_NDRUM; i++)
-        h = hash(h, en_drum_pos[i] | (uint32_t)q16(en_drum_glow[i]) << 8 | en_drum_pat[i] << 13 | (uint32_t)en_pulse_rest << 31);
-    h = hash(h, (uint32_t)(en_drift * 40.0f) | (uint32_t)q16(en_pad_level) << 8 | (uint32_t)q16(en_bass_level) << 13);
-    for (i = 0; i < 4; i++)
-        h = hash(h, (uint32_t)proj.par[i]);
-    if (h == ui.sig[1])
-        return;
-    ui.sig[1] = h;
+    ui.sig[1] = ui.frame + 1u;
+
     cv_begin(240, MAIN_H, K_BG);
-    if (en_frozen) {                             /* the way to the next chord, top right (held: frozen) */
-        cv_text(232 - text_w(&FONT_XS, "held"), 4, &FONT_XS, "held", K_FROST);
-    } else {
-        int32_t w = 30, f = (int32_t)(en_drift * (float)w + 0.5f);
-        cv_round(232 - w, 8, w, 6, 3, K_LINE);
-        if (f > 0)
-            cv_round(232 - w, 8, f < 6 ? 6 : f, 6, 3, K_PAD);
+    switch (ui.view) {
+    case V_GRID: draw_grid_arena(); break;
+    case V_PAD:  draw_pad_page();   break;
+    case V_ARP:  draw_arp_page();   break;
+    case V_BASS: draw_bass_page();  break;
+    case V_SEQ:  draw_disc_page();  break;
+    case V_FX:   draw_fx_page();    break;
+    default:     draw_sys_page();   break;
     }
-    draw_ring();
-    draw_meters();
-    draw_pulse();
     cv_blit(0, MAIN_Y);
 }
 
-/* the knob strip (X0X's): a rule with the page's name and five page dots at its right end; under
- * it a cell a knob: its name, a ring (or pips, for a switch of a few positions), the value. The
- * knob being turned is drawn on a tint. Only redrawn when what it shows changes (the rings cost a
- * square root and an arctangent per pixel). */
+/* ----------------------------------------------------- screen: knobs --- */
 static void draw_knobs(void)
 {
-    uint32_t h = hash(2166136261u, ui.view | (uint32_t)ui.touched << 8), i;
-    int now_touch = plat_ms() < ui.touch_until;
+    int i, now_touch = ui.touched >= 0 && plat_ms() < ui.touch_until;
+    int frz = en_frozen;
+    uint32_t h = hash(2166136261u, ui.view | ((uint32_t)(now_touch ? ui.touched + 1 : 0) << 8) | ((uint32_t)frz << 16));
     for (i = 0; i < 4; i++)
-        h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
-    h = hash(h, (uint32_t)now_touch);
-    if (h == ui.sig[2])
-        return;
+        h = hash(h, (uint32_t)(knob_get(VIEW_KNOB[ui.view][i]) + 1000));
+    if (h == ui.sig[2]) return;
     ui.sig[2] = h;
+
     cv_begin(240, KNB_H, K_BG);
-    {   /* the rule; at its right end, where you are: the page, then the dots */
-        char t[12];
+    /* Page title strip + 7 neon pips */
+    {
+        char t[18];
         int k;
-        int32_t xd = 237 - NVIEWS * 6, xt;
+        int32_t xd = 236 - NVIEWS * 6, xt;
         caps(t, VIEW_NAME[ui.view], sizeof t);
-        xt = xd - 5 - text_w(&FONT_XS, t);
-        cv_rect(4, 5, xt - 9, 1, K_LINE);
-        cv_text(xt, -1, &FONT_XS, t, K_ACC);
+        xt = xd - 6 - text_w(&FONT_XS, t);
+        cv_rect(4, 5, xt - 10, 1, frz ? K_CLU_HALO : K_GRID_HI);
+        cv_text(xt, -1, &FONT_XS, t, frz ? K_CLU : K_CYAN);
         for (k = 0; k < NVIEWS; k++)
-            cv_round(xd + k * 6, 3, 4, 4, 2, k == ui.view ? K_ACC : K_LINE);
+            cv_rect(xd + k * 6, 3, 4, 4, k == ui.view ? (frz ? K_CLU : K_CYAN_HOT) : K_GRID);
     }
+
     for (i = 0; i < 4; i++) {
-        int k = VIEW_KNOB[ui.view][i], lo, hi, v, hot = now_touch && ui.touched == (int)i;
-        int32_t x = (int32_t)i * 60, cx = x + 30;
+        int k = VIEW_KNOB[ui.view][i], lo, hi, v;
+        int hot = now_touch && ui.touched == i;
+        int32_t x = i * 60, cx = x + 30;
         char t[16];
-        uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : K_PAD;
-        if (k == K_NONE)
-            continue;
-        if (i)
-            cv_rect(x, 16, 1, 46, K_LINE);
+        uint16_t bg   = hot ? K_PANEL : K_BG;
+        uint16_t fill = hot ? K_CLU : (frz ? K_CLU : K_CYAN);
+        uint16_t halo = hot ? K_CLU_HALO : (frz ? K_CLU_HALO : K_CYAN_HALO);
+        if (k == K_NONE) continue;
+        if (i) cv_rect(x, 14, 1, 50, K_GRID_DIM);
         if (hot)
-            cv_round(x + 3, 11, 54, 57, 6, K_PANEL);
+            cv_chamfer(x + 2, 11, 56, 56, 4, K_PANEL, K_CLU);
         knob_range(k, &lo, &hi);
         v = knob_get(k);
         caps(t, KNOB_LABEL[ui.view][i], sizeof t);
-        text_c(cx, 12, &FONT_XS, t, hot ? K_TEXT : K_DIM);
-        if (k != K_CPU && hi - lo < 6) {         /* a switch: its positions as pips */
-            int n = hi - lo + 1, j, pw = n > 4 ? 6 : 9, gap = 3, w0 = n * (pw + gap) - gap;
+        text_c(cx, 12, &FONT_XS, t, hot ? K_CLU_HOT : K_DIM);
+
+        if (k != K_CPU && hi - lo < 6) {
+            int n = hi - lo + 1, j, pw = n > 4 ? 6 : 9, gap = 3;
+            int w0 = n * (pw + gap) - gap;
             for (j = 0; j < n; j++)
-                cv_round(cx - w0 / 2 + j * (pw + gap), 33, pw, 8, 2, j == v - lo ? fill : K_LINE);
+                cv_rect(cx - w0 / 2 + j * (pw + gap), 32, pw, 8, j == v - lo ? fill : K_GRID);
         } else if (k != K_CPU) {
-            arc(cx, 37, 12, hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f, K_LINE, fill, bg, lo < 0);
+            float frac = hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f;
+            neon_arc(cx, 36, 12, frac, K_GRID, fill, halo, bg, lo < 0);
+        } else {
+            neon_arc(cx, 36, 12, (float)v * 0.01f, K_GRID, v > 80 ? K_CLU : K_CYAN, halo, bg, 0);
         }
         knob_text(k, t);
-        text_c(cx, 50, &FONT_B, t, hot ? K_ACC : K_TEXT);
+        text_c(cx, 50, &FONT_B, t, hot ? K_CLU_HOT : K_TEXT);
     }
     cv_blit(0, KNB_Y);
 }
 
+/* ----------------------------------------------------- LED choreography --- */
 static void leds(void)
 {
-    uint32_t b = 0, k = 0, i, ap = pool_abs();
-    b |= 1u << VIEW_BTN[ui.view];
-    if (en_playing)
-        b |= 1u << B_PLAY;
-    if (en_frozen)
-        b |= 1u << B_REC;
-    if (proj.leds)
-        for (i = 0; i < NKEYS; i++)
-            if (ap >> ((5u + i) % 12u) & 1u)
-                k |= 1u << i;
-    plat_glow(proj.leds == 1);
-    plat_leds(b, k);
+    uint32_t btn_hi = 0, btn_dim = 0, key_hi = 0, key_mid = 0, key_dim = 0;
+    uint32_t i, ap = pool_abs();
+
+    if (!ui.splash_done) {
+        /* Boot laser sweep across the 27 physical keyboard LEDs! */
+        uint32_t pos = (ui.frame / 2u) % NKEYS;
+        key_hi = (1u << pos);
+        if (pos > 0u) key_mid |= (1u << (pos - 1u));
+        if (pos + 1u < NKEYS) key_mid |= (1u << (pos + 1u));
+        plat_lights(LED_PLAY_GREEN, key_hi, 0, key_dim, 2);
+        plat_lights_mid(0, key_mid);
+        return;
+    }
+
+    btn_hi |= 1u << VIEW_BTN[ui.view];
+    if (en_frozen) btn_hi |= 1u << B_REC;
+    if (proj.par[P_CHORDMODE]) btn_hi |= 1u << B_SEL;
+    if (en_playing) {
+        if (((en_bars / 4u) & 1u) == 0u)
+            btn_hi |= (en_frozen ? (1u << B_PLAY) : LED_PLAY_GREEN);
+        else
+            btn_dim |= LED_PLAY_GREEN;
+    }
+
+    if (proj.leds) {
+        int arp_pc = en_arp_note > 0 ? (int)(en_arp_note % 12u) : -1;
+        uint32_t ch = 0;
+        for (i = 0; i < EN_NPAD; i++) ch |= 1u << (en_chord[i] % 12u);
+        for (i = 0; i < NKEYS; i++) {
+            int pc = (int)((5u + i) % 12u);
+            if (ui.keys >> i & 1u) key_hi |= 1u << i;
+            else if (en_playing && en_arp_glow > 0.35f && pc == arp_pc) key_hi |= 1u << i;
+            else if (ch >> pc & 1u) key_mid |= 1u << i;
+            else if (ap >> pc & 1u) key_dim |= 1u << i;
+        }
+        if (proj.leds == 1)
+            btn_dim |= ((1u << NB) - 1u) & ~btn_hi;
+    }
+    plat_lights(btn_hi, key_hi, btn_dim, key_dim, proj.leds ? 2 : 0);
+    plat_lights_mid(0, key_mid);
 }
 
-/* AUTOSAVE: a few seconds after a change, while resting and quiet, nothing touched (a flash erase
- * silences the audio for a moment: never while the garden grows; SAVE saves then) */
-#define AUTOSAVE_QUIET 4000u
+#define AUTOSAVE_QUIET 5000u
 static void autosave(void)
 {
     uint32_t now = plat_ms();
-    if (!ui.dirty || en_playing || ui.btn || ui.keys || now - ui.act_t < AUTOSAVE_QUIET || en_pad_level > 0.01f)
+    if (!ui.dirty || en_playing || ui.btn || ui.keys || now - ui.act_t < AUTOSAVE_QUIET || en_pad_level > 0.02f)
         return;
-    if (project_save() == 0) {
+    if (project_save() == 0)
         ui.dirty = 0;
-        ui.saved_t = now;
-    }
 }
-
-/* ------------------------------------------------------ screen reader --- */
-/* The screen as text for a screen reader on the computer (announce.c; fm1-reader): a page once it settles,
- * with its knobs; a knob's value as it turns; a help card as it comes up; the chord as it moves (queued: the
- * garden moves it by itself, every 20 s at the quickest); growing and resting from MIDI, and a MIDI clock
- * arriving or going; what a button did (say). WHERE (the reader asks, or it has just started listening) is
- * the whole screen in two: the page, its knobs and the header, then the garden (the chord, the scale).
- * Nothing is built while no reader listens. */
-static struct {
-    uint8_t view, help, ext, started;
-    int16_t val[4];
-    uint32_t chord;                            /* the chord's name, hashed */
-} sp;
-static char sp_buf[ANN_MAX + 1];
-static uint32_t sp_n;
-/* the chord names (en_chord_name's, after the root) in words: "m" and "M7" differ only in capitals, which
- * the words file ignores */
-static const char *const CHORD_Q[][2] = {
-    {"", "major"}, {"m", "minor"}, {"7", "7"}, {"M7", "major 7"}, {"m7", "minor 7"}, {"6", "6"},
-    {"m6", "minor 6"}, {"add9", "add 9"}, {"madd9", "minor add 9"}, {"aug", "augmented"}, {"dim", "diminished"},
-    {"dim7", "diminished 7"}, {"m7b5", "half diminished"}, {"mM7", "minor major 7"}, {"sus2", "suspended 2"},
-    {"sus4", "suspended 4"}, {"7sus4", "7 suspended 4"}, {"5", "5"},
-};
-#define NCHORD_Q (sizeof CHORD_Q / sizeof CHORD_Q[0])
-
-static void sp_cat(const char *s)
-{
-    while (*s && sp_n < ANN_MAX)
-        sp_buf[sp_n++] = *s++;
-    sp_buf[sp_n] = 0;
-}
-static void sp_int(uint32_t v)
-{
-    char t[12];
-    itoa_u(v, t);
-    sp_cat(t);
-}
-static int sp_same(const char *a, const char *b)
-{
-    while (*a && *a == *b)
-        a++, b++;
-    return *a == *b;
-}
-
-/* a value as it is said: Drift in minutes and seconds (the screen's "1:05", "45s"), the rest as shown */
-static void sp_value(int k)
-{
-    char t[16];
-    knob_text(k, t);
-    if (k == P_DRIFT) {
-        uint32_t m = 0, s = 0, i;
-        for (i = 0; t[i] >= '0' && t[i] <= '9'; i++)
-            s = s * 10u + (uint32_t)(t[i] - '0');
-        if (t[i] == ':') {
-            m = s;
-            s = 0;
-            for (i++; t[i] >= '0' && t[i] <= '9'; i++)
-                s = s * 10u + (uint32_t)(t[i] - '0');
-        }
-        if (m) {
-            sp_int(m);
-            sp_cat(m == 1u ? " minute" : " minutes");
-            if (!s)
-                return;
-            sp_cat(" ");
-        }
-        sp_int(s);
-        sp_cat(s == 1u ? " second" : " seconds");
-        return;
-    }
-    sp_cat(t);
-}
-static void sp_knob(int view, int i)           /* "Swell 60": the name the page gives it, then its value */
-{
-    sp_cat(KNOB_LABEL[view][i]);
-    sp_cat(" ");
-    sp_value(VIEW_KNOB[view][i]);
-}
-
-static void sp_chord_q(int root, const char *q)   /* "E minor 7" */
-{
-    uint32_t i;
-    sp_cat(EN_NOTE_NAME[root % 12]);
-    sp_cat(" ");
-    for (i = 0; i < NCHORD_Q; i++)
-        if (sp_same(q, CHORD_Q[i][0])) {
-            sp_cat(CHORD_Q[i][1]);
-            return;
-        }
-    sp_cat(q);
-}
-static void sp_chord(void)                     /* the chord in the middle of the garden */
-{
-    char nm[16];
-    const char *q = chord_now(nm), *r = EN_NOTE_NAME[en_chord_root % 12u];
-    while (*r && *q == *r)
-        q++, r++;
-    sp_chord_q(en_chord_root % 12u, q);
-}
-
-/* the page: its name and its knobs; all: the header too (the piece, its key, the tempo, growing or resting) */
-static void sp_page(int all)
-{
-    int i;
-    sp_n = 0;
-    sp_buf[0] = 0;
-    sp_cat(VIEW_NAME[ui.view]);
-    sp_cat(" page");
-    for (i = 0; i < 4; i++) {
-        sp_cat(i ? ", " : ": ");
-        sp_knob(ui.view, i);
-    }
-    if (!all)
-        return;
-    sp_cat(". Piece ");
-    sp_cat(piece_name(proj.piece));
-    sp_cat(", ");
-    sp_cat(EN_NOTE_NAME[proj.par[P_ROOT]]);
-    sp_cat(" ");
-    sp_cat(mode_name());
-    if (en_ext) {
-        sp_cat(", tempo EXT");
-    } else if (ui.view != V_GARDEN) {          /* (the Garden's first knob says it) */
-        sp_cat(", tempo ");
-        sp_int((uint32_t)proj.par[P_TEMPO]);
-    }
-    sp_cat(sp_tp.playing ? ", growing" : ", resting");
-    if (ui.dirty)
-        sp_cat(", not saved yet");
-    if (ui.view == V_SETUP) {
-        sp_cat(". CPU ");
-        sp_int(plat_cpu_pct());
-        sp_cat("%");
-    }
-    if (batt_words(batt())) {
-        sp_cat(". ");
-        sp_cat(batt_words(batt()));
-    }
-}
-
-/* the garden: the chord and how far to the next, the scale from the root up ("F and F sharp": one letter's
- * two notes joined, so they are heard as two), the pulse sitting out */
-static void sp_garden(void)
-{
-    uint32_t ap = pool_abs();
-    int i, last = -1;
-    sp_n = 0;
-    sp_buf[0] = 0;
-    sp_cat("Chord ");
-    sp_chord();
-    if (en_frozen) {
-        sp_cat(", frozen");
-    } else {
-        sp_cat(", next chord ");
-        sp_int((uint32_t)(fm_clampf(en_drift, 0.0f, 1.0f) * 100.0f + 0.5f));
-        sp_cat("% of the way");
-    }
-    sp_cat(". Scale");
-    for (i = 0; i < 12; i++) {
-        int pc = (proj.par[P_ROOT] + i) % 12;
-        if (ap >> pc & 1u) {
-            sp_cat(last < 0 ? " " : EN_NOTE_NAME[last][0] == EN_NOTE_NAME[pc][0] ? " and " : ", ");
-            sp_cat(EN_NOTE_NAME[pc]);
-            last = pc;
-        }
-    }
-    if (en_pulse_rest && proj.par[P_PULSE])
-        sp_cat(". Pulse resting");
-}
-
-/* a help card: its button, then its lines ("ENV button. THE PAD. LEVEL, SWELL, BRIGHT, COLOUR") */
-static void sp_line(const char *s)
-{
-    char p = sp_n ? sp_buf[sp_n - 1] : 0;
-    if (*s == ' ')                             /* it goes on from the line before */
-        s++;
-    else if (p != ',' && p != ':')
-        sp_cat(".");
-    sp_cat(" ");
-    sp_cat(s);
-}
-static void sp_help(void)
-{
-    const char *l[HELP_LINES];
-    int n = help_lines(ui.help - 1, l), k;
-    sp_n = 0;
-    sp_buf[0] = 0;
-    sp_cat(BTN_LABEL[ui.help - 1]);
-    sp_cat(" button");
-    for (k = 0; k < n; k++)
-        sp_line(l[k]);
-}
-
-static void sp_piece_text(void)                /* "PIECE Departures, C# Ionian, tempo 60" */
-{
-    sp_n = 0;
-    sp_buf[0] = 0;
-    sp_cat("PIECE ");
-    sp_cat(piece_name(proj.piece));
-    sp_cat(", ");
-    sp_cat(EN_NOTE_NAME[proj.par[P_ROOT]]);
-    sp_cat(" ");
-    sp_cat(mode_name());
-    sp_cat(", tempo ");
-    sp_int((uint32_t)proj.par[P_TEMPO]);
-}
-static void sp_piece(void)
-{
-    if (!ann_on())
-        return;
-    sp_piece_text();
-    ann_say(sp_buf, 0, ANN_NOW);
-    sp_said = 1;
-}
-
-static uint32_t sp_chord_sig(void)
-{
-    char nm[16];
-    const char *s = chord_now(nm);
-    uint32_t h = 2166136261u;
-    while (*s)
-        h = hash(h, (uint8_t)*s++);
-    return h;
-}
-static void sp_snap(void)
-{
-    int i;
-    for (i = 0; i < 4; i++)
-        sp.val[i] = (int16_t)knob_get(VIEW_KNOB[ui.view][i]);
-    sp.view = ui.view;
-    sp.help = ui.help;
-    sp.ext = en_ext;
-    sp.chord = sp_chord_sig();
-}
-
-static void speak(void)
-{
-    uint32_t now = plat_ms(), c;
-    int where = ann_where(), i, changed = -1;
-    if (!ann_on()) {
-        sp.started = 0;
-        sp_said = 0;
-        return;
-    }
-    if (!sp.started || where) {                       /* everything on the screen, in two */
-        sp.started = 1;
-        sp_snap();
-        if (ui.help) {
-            sp_help();
-            ann_say(sp_buf, 0, ANN_NOW);
-            sp_page(1);
-        } else {
-            sp_page(1);
-            ann_say(sp_buf, 0, ANN_NOW);
-            sp_garden();
-        }
-        ann_say(sp_buf, 0, 0);
-        sp_said = 0;
-        return;
-    }
-    if (sp_said) {                                    /* a button said what it did (and what it changed) */
-        sp_said = 0;
-        sp_snap();
-        return;
-    }
-    if (en_playing != sp_tp.playing && now - sp_tp.play_t > 150u) {   /* MIDI start / stop */
-        sp_tp.playing = en_playing;
-        ann_say(en_playing ? "GROWING" : "RESTING", 0, 0);
-    }
-    if (en_ext != sp.ext) {                           /* a MIDI clock arrived, or stopped */
-        sp.ext = en_ext;
-        sp_n = 0;
-        sp_cat("Tempo ");
-        if (en_ext)
-            sp_cat("EXT");
-        else
-            sp_int((uint32_t)proj.par[P_TEMPO]);
-        ann_say(sp_buf, 0, 0);
-    }
-    if (ui.help != sp.help) {                         /* a help card: at once */
-        sp.help = ui.help;
-        if (ui.help) {
-            sp_help();
-            ann_say(sp_buf, 0, ANN_NOW);
-            return;
-        }
-    }
-    if (ui.view != sp.view) {                         /* a new page: said when it settles */
-        sp_snap();
-        sp_page(0);
-        ann_later(sp_buf, ANN_NOW, 200u, now);
-        return;
-    }
-    for (i = 0; i < 4; i++) {                         /* a knob turning */
-        int v = knob_get(VIEW_KNOB[ui.view][i]);
-        if (v != sp.val[i]) {
-            sp.val[i] = (int16_t)v;
-            if (changed < 0)
-                changed = i;
-        }
-    }
-    if (changed >= 0) {
-        sp_n = 0;
-        sp_knob(ui.view, changed);
-        ann_later(sp_buf, ANN_NOW, 120u, now);
-    }
-    c = sp_chord_sig();
-    if (c != sp.chord) {                              /* the chord moved: queued, after what is being said */
-        sp.chord = c;
-        sp_n = 0;
-        sp_cat("Chord ");
-        sp_chord();
-        ann_say(sp_buf, 0, 0);
-    }
-}
-
-#ifdef PLAT_HOST
-/* every page, knob value, help card, chord and message as a screen reader gets them (the "speakdump"
- * command): KIND <tab> the text sent (fm1-reader/tools/audit.mjs puts it in words with web/words/ and checks it) */
-static void sp_print(const char *kind, const char *t) { printf("%s\t%s\n", kind, t); }
-static void speak_dump(void)
-{
-    static const char *const MSG[][2] = {{"UPDATE MODE IN", "3.."}, {"UPDATE MODE", "CANCELLED"},
-                                         {"NEXT CHORD", "ON THE BAR"}, {"NEXT CHORD", 0}, {"RESTING", 0},
-                                         {"GROWING", 0}, {"FREEZE", "ON"}, {"FREEZE", "OFF"}, {"SAVED", 0}};
-    static const char *const WARN[][2] = {{"THE ROOT STAYS", "(SETUP)"}, {"3 NOTES", "AT LEAST"},
-                                          {"NOT SAVED", "FLASH ERROR"}};
-    project_t keep = proj;
-    uint8_t keep_view = ui.view, keep_help = ui.help, keep_dirty = ui.dirty, keep_play = sp_tp.playing;
-    uint8_t keep_ext = en_ext, keep_frozen = en_frozen, keep_rest = en_pulse_rest;
-    int v, i, x, lo, hi;
-    char t[48];
-    for (v = 0; v < NVIEWS; v++) {
-        ui.view = (uint8_t)v;
-        sp_page(0);
-        sp_print("SCREEN", sp_buf);
-        for (i = 0; i < 4; i++) {
-            int k = VIEW_KNOB[v][i];
-            knob_range(k, &lo, &hi);
-            for (x = lo; x <= hi; x++) {
-                if (k < P_NPARAMS)
-                    proj.par[k] = (int16_t)x;
-                else
-                    proj.leds = (uint8_t)x;
-                sp_n = 0;
-                sp_knob(v, i);
-                sp_print("KNOB", sp_buf);
-            }
-            proj = keep;
-        }
-    }
-    for (x = 0; x < 8; x++) {                         /* WHERE: growing, resting, unsaved, a clock, frozen, custom */
-        ui.view = (uint8_t)(x * 3 % NVIEWS);
-        sp_tp.playing = (uint8_t)(x & 1);
-        ui.dirty = (uint8_t)(x >> 1 & 1);
-        en_ext = (uint8_t)(x == 3);
-        en_frozen = (uint8_t)(x == 5);
-        en_pulse_rest = (uint8_t)(x == 2);
-        proj.pool = x == 6 ? 0xFFFu : x == 7 ? 0x91u : keep.pool;
-        proj.par[P_ROOT] = (int16_t)(x * 5 % 12);
-        sp_page(1);
-        sp_print("WHERE", sp_buf);
-        sp_garden();
-        sp_print("WHERE", sp_buf);
-    }
-    proj = keep;
-    ui.dirty = keep_dirty;
-    sp_tp.playing = keep_play;
-    en_ext = keep_ext;
-    en_frozen = keep_frozen;
-    en_pulse_rest = keep_rest;
-    ui.view = keep_view;
-    for (i = 0; i < NB; i++) {
-        const char *l[HELP_LINES];
-        if (!help_lines(i, l))
-            continue;
-        ui.help = (uint8_t)(i + 1);
-        sp_help();
-        sp_print("HELP", sp_buf);
-    }
-    ui.help = keep_help;
-    for (x = 0; x < 12; x++)
-        for (i = 0; i < (int)NCHORD_Q; i++) {
-            sp_n = 0;
-            sp_cat("Chord ");
-            sp_chord_q(x, CHORD_Q[i][0]);
-            sp_print("CHORD", sp_buf);
-        }
-    for (i = 0; i < (int)(sizeof MSG / sizeof MSG[0]); i++) {
-        msg_text(MSG[i][0], MSG[i][1], t);
-        sp_print("MSG", t);
-    }
-    for (i = 0; i < (int)(sizeof WARN / sizeof WARN[0]); i++) {
-        msg_text(WARN[i][0], WARN[i][1], t);
-        sp_print("WARN", t);
-    }
-    for (x = 0; x < 12; x++) {
-        msg_text("ADDED", EN_NOTE_NAME[x], t);
-        sp_print("MSG", t);
-        msg_text("REMOVED", EN_NOTE_NAME[x], t);
-        sp_print("MSG", t);
-    }
-    for (x = 0; x < EN_NMODES; x++) {
-        msg_text("MODE", EN_MODE_NAME[x], t);
-        sp_print("MSG", t);
-    }
-    for (x = -2; x <= 2; x++) {
-        char o[8];
-        en_param_text(P_BOCT, x, o);
-        msg_text("BELL OCTAVE", o, t);
-        sp_print("MSG", t);
-    }
-    for (x = 30; x <= 120; x += 45) {
-        char o[8];
-        itoa_u((uint32_t)x, o);
-        msg_text("TEMPO", o, t);
-        sp_print("MSG", t);
-    }
-    for (x = 0; x < NPIECES; x++) {
-        project_piece(x);
-        sp_piece_text();
-        sp_print("MSG", sp_buf);
-        msg_text("RESET", piece_name(x), t);
-        sp_print("MSG", t);
-    }
-    proj = keep;
-    sp_print("MSG", "Tempo EXT");
-    sp_print("MSG", "Tempo 72");
-    for (x = 0; x <= 4; x++)                          /* the battery, at the end of WHERE's first part */
-        sp_print("WHERE", batt_words(x));
-}
-#endif
 
 void ui_init(void)
 {
     memset(&ui, 0, sizeof ui);
     ui.touched = -1;
+    ui.anim_rng = 0x54524F4Eu;
+    bike_init(&ui.bike[0], 56, 96, GRID_STEP, 0);
+    bike_init(&ui.bike[1], 184, 72, -GRID_STEP, 0);
     lcd_fill(0, 0, 240, 240, K_BG);
     if (!en_playing)
-        en_play(1);                              /* it grows from the start */
-    sp_tp.playing = 1;
-    sp_tp.play_t = plat_ms();
+        en_play(1);
 }
 
 void ui_frame(void)
 {
     input();
+    if (!ui.splash_done) {
+        if (ui.frame >= SPLASH_FRAMES) {
+            ui.splash_done = 1;
+            ui.sig[0] = ui.sig[1] = ui.sig[2] = 0;
+            lcd_fill(0, 0, 240, 240, K_BG);
+        } else {
+            if ((ui.frame & 1u) == 0u)
+                draw_splash();
+            leds();
+            ui.frame++;
+            return;
+        }
+    }
     autosave();
     draw_header();
     draw_main();
     draw_knobs();
     leds();
-    speak();
     ann_tick(plat_ms());
     ui.frame++;
 }

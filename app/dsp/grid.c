@@ -1,0 +1,1498 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* THE GRID: TRON: Legacy / Daft Punk inspired cinematic synthesizer engine for M-VAVE FM-1.
+ * Single compilation unit compiled at -O2. Pure single-precision float + fastmath.h (no double, no libm). */
+#include "grid.h"
+#include "fastmath.h"
+
+#if defined EN_HOST || defined PLAT_HOST
+#define EN_POOL
+#else
+#define EN_POOL __attribute__((section(".pool")))
+#endif
+#define BARRIER() __asm__ volatile("" ::: "memory")
+
+/* ----------------------------------------------------------- metadata --- */
+const char *const EN_NOTE_NAME[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+
+const char *const EN_SCALE_NAME[EN_NSCALES] = {"Minor", "Dorian", "Phrygian", "HarmMin", "Lydian", "PentMin"};
+#define SB(a, b, c, d, e, f, g) (1u << (a) | 1u << (b) | 1u << (c) | 1u << (d) | 1u << (e) | 1u << (f) | 1u << (g))
+const uint16_t EN_SCALE_POOL[EN_NSCALES] = {
+    SB(0, 2, 3, 5, 7, 8, 10),   /* Natural Minor (Aeolian) */
+    SB(0, 2, 3, 5, 7, 9, 10),   /* Dorian (Son of Flynn) */
+    SB(0, 1, 3, 5, 7, 8, 10),   /* Phrygian (Light Cycle / Derezzed) */
+    SB(0, 2, 3, 5, 7, 8, 11),   /* Harmonic Minor (Adagio cinema) */
+    SB(0, 2, 4, 6, 7, 9, 11),   /* Lydian (Flynn Lives / Sea of Sim) */
+    SB(0, 3, 5, 7, 10, 10, 10), /* Pentatonic Minor */
+};
+#undef SB
+
+const char *const EN_ARPPAT_NAME[EN_NARPPAT] = {"UP", "DOWN", "UP/DN", "OCTAVE", "BERLIN", "DEREZZ"};
+const char *const EN_DTIME_NAME[EN_NDTIMES] = {"1/8", "1/8.", "1/4", "1/4.", "1/2"};
+static const float DTIME_BEATS[EN_NDTIMES] = {0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
+
+static const en_param_t PARAMS[P_NPARAMS] = {
+    {"Cutoff",   0, 100, 56},
+    {"Pulse",    0, 100, 56},
+    {"Space",    0, 100, 68},
+    {"Detune",   0, 100, 54},
+
+    {"Pad",      0, 100, 80},
+    {"Swell",    0, 100, 50},
+    {"Release",  0, 100, 68},
+    {"Color",    0,   1,  0},
+
+    {"Pattern",  0, EN_NARPPAT - 1, 4},
+    {"Gate",    10, 100, 48},
+    {"Tone",     0, 100, 64},
+
+    {"Bass",     0, 100, 76},
+    {"Drive",    0, 100, 44},
+    {"Glide",    0, 100, 30},
+    {"Mod/Pump", 0, 100, 45},
+
+    {"Tempo",   55, 150, 96},
+    {"Root",     0,  11,  2},
+    {"Scale",    0, EN_NSCALES - 1, 0},
+    {"Mode",     0,   1,  1},
+
+    {"Chorus",   0, 100, 60},
+    {"Delay",    0, 100, 48},
+    {"Time",     0, EN_NDTIMES - 1, 1},
+    {"Shimmer",  0, 100, 38},
+
+    {"Tune",   -50,  50,  0},
+    {"MIDI out", 0,   1,  1},
+    {"Octave",  -2,   2,  0},
+};
+const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
+
+/* 8 TRON: Legacy scenes with 8-chord emotional journeys, voicing flavor & introspection profile:
+ *   introspective: 0 = driving electronic / brass, 1 = deep contemplative / breathing strings & crystal sparks
+ *   pedal_bass:    1 = holds tonic pedal under shifting upper harmonies (classic Solar Sailer / Outlands tension!)
+ *   spark_prob:    0..100 probability/intensity of floating crystal Data Spark harmonics
+ * Order: Cut Pul Rev Det | Pad Atk Rel Col | Pat Gat ATn | Bas Drv Gli Mod | Bpm Rt Sc ChM | Cho Dly DTm Shm | Tun MI Oct */
+static const struct {
+    const char *name;
+    int16_t v[P_NPARAMS];
+    uint8_t prog[8];         /* 8-chord cinematic arc in scale degrees */
+    uint8_t flavor[8];       /* voicing color: 0=triad+oct, 1=add9/sus2, 2=min7/maj7, 3=open 5th+9th */
+    uint8_t introspective;
+    uint8_t pedal_bass;
+    uint8_t spark_prob;
+} SCENES[EN_NSCENES] = {
+    /* 01 THE GRID: Iconic majestic D minor CS-80 brass opening with deep pedal & slow rising tension */
+    {"THE GRID",
+     {56, 52, 70, 58,  84, 58, 76, 0,  4, 48, 60,  80, 46, 36, 40,  94,  2, 0, 1,  64, 48, 1, 44,  0, 1, 0},
+     {0, 0, 5, 3,  0, 6, 5, 4}, {3, 1, 2, 1,  0, 1, 2, 3}, 0, 0, 42},
+    /* 02 SOLAR SAILER: Tear-jerking introspective F#m strings, pedal bass, slow breathing swells, crystal sparks */
+    {"SOLAR SAILER",
+     {44, 24, 90, 72,  88, 82, 92, 1,  0, 74, 40,  72, 20, 66, 22,  70,  6, 0, 1,  78, 60, 3, 82,  0, 1, 0},
+     {0, 3, 5, 0,  2, 3, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 1, 1, 88},
+    /* 03 SON OF FLYNN: Hypnotic Berlin-school 16th-note pulse, dotted-8th ping-pong, driving bass pump */
+    {"SON OF FLYNN",
+     {64, 86, 58, 50,  62, 36, 58, 0,  4, 42, 78,  78, 54, 20, 66, 118,  2, 1, 1,  56, 66, 1, 30,  0, 1, 0},
+     {0, 6, 3, 5,  0, 2, 6, 4}, {0, 1, 2, 1,  3, 2, 1, 0}, 0, 0, 34},
+    /* 04 LIGHT CYCLE: High-octane Derezzed chase in E Phrygian, razor resonance, fierce saturated bass */
+    {"LIGHT CYCLE",
+     {76, 92, 46, 74,  68, 22, 44, 0,  5, 34, 88,  88, 80, 16, 78, 126,  4, 2, 1,  48, 46, 0, 18,  0, 1, 0},
+     {0, 1, 0, 5,  6, 1, 4, 0}, {3, 0, 3, 2,  1, 0, 3, 3}, 0, 0, 15},
+    /* 05 ENCOM: Crisp mainframe cybernetics, crystalline harmonic pings, wide Juno stereo field */
+    {"ENCOM",
+     {60, 76, 68, 54,  68, 48, 68, 1,  2, 56, 72,  66, 34, 26, 46, 108,  9, 0, 1,  76, 60, 1, 56,  0, 1, 0},
+     {0, 2, 5, 4,  0, 3, 6, 4}, {1, 2, 1, 0,  2, 1, 2, 3}, 0, 0, 64},
+    /* 06 OUTLANDS: Vast dark brooding wasteland, deep ominous cello/brass swells, cavernous reverberation */
+    {"OUTLANDS",
+     {34, 18, 88, 70,  88, 80, 90, 0,  3, 68, 34,  90, 58, 74, 26,  76,  0, 3, 1,  62, 54, 4, 52,  0, 1, 0},
+     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 1, 3, 2,  1, 2, 3, 3}, 1, 1, 58},
+    /* 07 SEA OF SIM: Weightless meditative glass cathedral in Eb Lydian, maximum shimmer & floating sparks */
+    {"SEA OF SIM",
+     {48, 30, 94, 78,  90, 88, 95, 1,  0, 78, 44,  54, 14, 72, 18,  64,  3, 4, 1,  84, 66, 4, 92,  0, 1, 0},
+     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 2,  3, 1, 2, 1}, 1, 1, 95},
+    /* 08 FLYNN LIVES: Glorious emotional sunrise climax in G Lydian, soaring brass & sparkling arpeggios */
+    {"FLYNN LIVES",
+     {72, 66, 78, 70,  90, 58, 82, 0,  4, 54, 68,  78, 42, 30, 48, 102,  7, 4, 1,  72, 54, 1, 72,  0, 1, 0},
+     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 76},
+};
+
+const char *en_scene_name(int i) { return SCENES[(unsigned)i < EN_NSCENES ? i : 0].name; }
+
+void en_scene(int i, int16_t *par, uint16_t *pool)
+{
+    int p;
+    i = (unsigned)i < EN_NSCENES ? i : 0;
+    for (p = 0; p < P_NPARAMS; p++)
+        par[p] = SCENES[i].v[p];
+    *pool = EN_SCALE_POOL[SCENES[i].v[P_SCALE]];
+}
+
+static char *itoa_s(int v, char *b)
+{
+    char t[8];
+    int n = 0, neg = v < 0;
+    if (neg) v = -v;
+    do {
+        t[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v && n < 6);
+    if (neg) *b++ = '-';
+    while (n) *b++ = t[--n];
+    *b = 0;
+    return b;
+}
+
+void en_param_text(int i, int v, char *b)
+{
+    static const char *const ONOFF[2] = {"Off", "On"};
+    static const char *const PCLR[2] = {"BRASS", "STRINGS"};
+    static const char *const CMOD[2] = {"POLY", "CHORD"};
+    const char *s = 0;
+    if (i == P_PADCOLOR) s = PCLR[v ? 1 : 0];
+    else if (i == P_CHORDMODE) s = CMOD[v ? 1 : 0];
+    else if (i == P_ARPPAT) s = EN_ARPPAT_NAME[(unsigned)v < EN_NARPPAT ? v : 0];
+    else if (i == P_DTIME) s = EN_DTIME_NAME[(unsigned)v < EN_NDTIMES ? v : 0];
+    else if (i == P_SCALE) s = EN_SCALE_NAME[(unsigned)v < EN_NSCALES ? v : 0];
+    else if (i == P_ROOT) s = EN_NOTE_NAME[(unsigned)v < 12u ? v : 0];
+    else if (i == P_MIDI) s = ONOFF[v ? 1 : 0];
+    if (s) {
+        int k = 0;
+        while (s[k] && k < 9) { b[k] = s[k]; k++; }
+        b[k] = 0;
+        return;
+    }
+    if ((i == P_TUNE || i == P_OCT) && v > 0) *b++ = '+';
+    b = itoa_s(v, b);
+    if (i == P_GATE) { *b++ = '%'; *b = 0; }
+}
+
+/* ----------------------------------------------------- scale & chords --- */
+int en_scale_notes(uint32_t pool, int *steps)
+{
+    int i, n = 0;
+    for (i = 0; i < 12; i++)
+        if (pool >> i & 1u)
+            steps[n++] = i;
+    return n;
+}
+
+const char *en_chord_name(const int *pcs, int n, char *buf)
+{
+    static const struct {
+        uint16_t mask;
+        const char *q;
+    } T[] = {
+        {0x091u, ""},     {0x089u, "m"},    {0x491u, "7"},    {0x891u, "M7"},   {0x489u, "m7"},
+        {0x291u, "6"},    {0x289u, "m6"},   {0x095u, "add9"}, {0x08Du, "m9"},   {0x111u, "aug"},
+        {0x049u, "dim"},  {0x085u, "sus2"}, {0x0A1u, "sus4"}, {0x081u, "5"},
+    };
+    uint32_t m = 0;
+    int i, r = pcs[0], best = -1, best_s = -100;
+    char *p = buf;
+    while (r < 0) r += 12;
+    while (r >= 12) r -= 12;
+    const char *s = EN_NOTE_NAME[r];
+    for (i = 0; i < n; i++) {
+        int d = pcs[i] - r;
+        while (d < 0) d += 12;
+        while (d >= 12) d -= 12;
+        m |= 1u << (uint32_t)d;
+    }
+    for (i = 0; i < (int)(sizeof T / sizeof T[0]); i++) {
+        uint32_t tm = T[i].mask;
+        if ((m & tm) == tm) {
+            int extra = 0, b;
+            for (b = 0; b < 12; b++)
+                if ((m & ~tm) >> b & 1u)
+                    extra++;
+            int sc = -extra * 3 + (tm > 0x100u ? 2 : 0);
+            if (sc > best_s) { best_s = sc; best = i; }
+        }
+    }
+    while (*s) *p++ = *s++;
+    if (best >= 0) {
+        s = T[best].q;
+        while (*s) *p++ = *s++;
+    }
+    *p = 0;
+    return buf;
+}
+
+/* ------------------------------------------------------ command queue --- */
+enum { C_SET = 1, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_SCENE, C_NOTEON, C_NOTEOFF, C_CLK };
+#define QN 64u
+static uint32_t q[QN];
+static volatile uint32_t qw, qr;
+
+static void post(uint32_t cmd, uint32_t a, int b)
+{
+    uint32_t w = qw, nw = (w + 1u) & (QN - 1u);
+    if (nw == qr) return;
+    q[w] = cmd | (a & 0xFFu) << 8 | (uint32_t)(b & 0xFFFF) << 16;
+    BARRIER();
+    qw = nw;
+}
+
+void en_set(int param, int value) { post(C_SET, (uint32_t)param, value); }
+void en_pool(uint32_t pool) { post(C_POOL, 0, (int)(pool & 0xFFFu)); }
+void en_play(int on) { post(C_PLAY, 0, on ? 1 : 0); }
+void en_next(void) { post(C_NEXT, 0, 0); }
+void en_freeze(int on) { post(C_FREEZE, 0, on ? 1 : 0); }
+void en_seed(uint32_t s) { post(C_SEED, 0, (int)(s & 0xFFFFu)); }
+void en_panic(void) { post(C_PANIC, 0, 0); }
+void en_scene_load(int scene) { post(C_SCENE, (uint32_t)scene, 0); }
+void en_note_on(int midi_note, int vel) { post(C_NOTEON, (uint32_t)midi_note, vel); }
+void en_note_off(int midi_note) { post(C_NOTEOFF, (uint32_t)midi_note, 0); }
+void en_clock(int msg) { post(C_CLK, (uint32_t)msg, 0); }
+
+/* ----------------------------------------------------- telemetry (UI) --- */
+volatile uint8_t en_playing, en_frozen, en_ext;
+volatile uint8_t en_chord[EN_NPAD];
+volatile uint8_t en_chord_root;
+volatile uint8_t en_arp_step;
+volatile uint8_t en_arp_note;
+volatile uint8_t en_bass_note;
+volatile uint32_t en_bars;
+volatile uint32_t en_pulse_cnt;
+volatile uint32_t en_bass_cnt;
+volatile uint32_t en_spark_cnt;
+volatile float en_pad_level;
+volatile float en_bass_level;
+volatile float en_arp_glow;
+volatile float en_spark_glow;
+volatile float en_lfo_val;
+volatile float en_pump_val;
+volatile float en_beat_phase;
+volatile float en_out_peak;
+volatile float en_spec[12];
+volatile uint8_t en_pad_note[EN_NPAD];
+volatile float en_pad_amp[EN_NPAD];
+volatile uint16_t en_arp_mask;
+
+/* ------------------------------------------------------ synth helpers --- */
+#define BLK 64u
+
+static uint32_t rng = 0x20101217u;
+static inline float frand(void)
+{
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+    return (float)(rng & 0xFFFFu) * (1.0f / 65536.0f);
+}
+
+static int16_t par[P_NPARAMS];
+static uint32_t scale_pool = 0x05ADu;
+static int scale_n = 7, scale_steps[12];
+static int cur_scene = 0;
+static int prog_idx = 0;
+static uint32_t auto_bar_steps = 0;
+
+static float tune_mul = 1.0f;
+static inline float m2f(float midi)
+{
+    return 440.0f * fm_exp2f((midi - 69.0f) * (1.0f / 12.0f)) * tune_mul;
+}
+
+static inline float poly_blep(float t, float dt)
+{
+    if (t < dt) {
+        t /= dt;
+        return t + t - t * t - 1.0f;
+    }
+    if (t > 1.0f - dt) {
+        t = (t - 1.0f) / dt;
+        return t * t + t + t + 1.0f;
+    }
+    return 0.0f;
+}
+
+typedef struct {
+    float ic1eq, ic2eq;
+} svf_t;
+
+static inline float svf_lp(svf_t *f, float x, float g, float k)
+{
+    float a1 = 1.0f / (1.0f + g * (g + k));
+    float a2 = g * a1;
+    float a3 = g * a2;
+    float v3 = x - f->ic2eq;
+    float v1 = a1 * f->ic1eq + a2 * v3;
+    float v2 = f->ic2eq + a2 * f->ic1eq + a3 * v3;
+    f->ic1eq = fm_flush(2.0f * v1 - f->ic1eq);
+    f->ic2eq = fm_flush(2.0f * v2 - f->ic2eq);
+    return v2;
+}
+
+static inline float svf_bp(svf_t *f, float x, float g, float k)
+{
+    float a1 = 1.0f / (1.0f + g * (g + k));
+    float a2 = g * a1;
+    float a3 = g * a2;
+    float v3 = x - f->ic2eq;
+    float v1 = a1 * f->ic1eq + a2 * v3;
+    float v2 = f->ic2eq + a2 * f->ic1eq + a3 * v3;
+    f->ic1eq = fm_flush(2.0f * v1 - f->ic1eq);
+    f->ic2eq = fm_flush(2.0f * v2 - f->ic2eq);
+    return v1;
+}
+
+/* ------------------------------------------- Layer 1: LEGACY PAD (4v) --- */
+typedef struct {
+    float ph[3];         /* 3 PolyBLEP saws (center, detune- L, detune+ R) */
+    float ph_oct;        /* upper octave air saw (strings / open brass) */
+    float freq, freq_t;
+    float env, fenv;     /* amplitude env & CS-80 brass filter bloom env */
+    float drift_ph, drift_inc;
+    float breath_ph, breath_inc; /* unequal introspective bow-swell tide */
+    float vib_ph;        /* delayed orchestral / CS-80 aftertouch vibrato */
+    svf_t lp;
+    svf_t form1, form2;  /* dual orchestral string body resonators (620 Hz & 2100 Hz) */
+    uint8_t note;
+    uint8_t gate;
+    uint8_t held_key;
+    uint32_t age;
+} pad_v_t;
+
+static pad_v_t pad[EN_NPAD];
+static uint32_t voice_age = 1u;
+static const float PAD_PAN[EN_NPAD] = {-0.68f, -0.24f, 0.24f, 0.68f};
+static const float BREATH_HZ[EN_NPAD] = {0.091f, 0.071f, 0.059f, 0.047f}; /* unequal 11s..21s tides */
+
+/* ------------------------------------------ Layer 2: GRID BASS (mono) --- */
+static struct {
+    float ph_sub, ph_saw;
+    float freq, freq_t;
+    float env, fenv;
+    svf_t lp;
+    uint8_t note;
+    uint8_t gate;
+} bass;
+
+/* ----------------------------------------- Layer 3: LIGHT PULSE (arp) --- */
+static struct {
+    float ph1, ph2, ph_fm;
+    float freq;
+    float env, fenv;
+    float pan;
+    svf_t lp;
+    uint8_t note;
+    uint8_t gate;
+    uint32_t gate_rem;
+    uint8_t accent;
+} arp;
+
+/* ---------------------------------- Layer 4: DATA SPARKS (2v chimes) --- */
+#define NSPK 2
+typedef struct {
+    float ph_c, ph_m;
+    float dt_c, dt_m;
+    float env, mod_env;
+    float pan;
+    uint8_t on;
+} spark_v_t;
+static spark_v_t spk[NSPK];
+static int spk_rr = 0;
+
+/* Active chord / keyboard state */
+static uint8_t held_notes[8];
+static int held_cnt = 0;
+static uint8_t chord_notes[EN_NPAD] = {50, 57, 62, 65};
+static uint8_t chord_root_pc = 2;
+static uint8_t user_override = 0;
+static uint32_t user_idle_steps = 0;
+
+/* Clock, slow introspective tide & modulation */
+static float step_len = EN_SR * 60.0f / (96.0f * 4.0f);
+static float pulse_left = 0.0f;
+static uint32_t step_cnt = 0;
+static uint32_t clk_ticks = 0, ext_age = 0;
+static float lfo_ph = 0.0f;
+static float tide_ph = 0.0f; /* slow 35-second emotional arc */
+static float pump_phase = 0.0f;
+
+/* Smooth parameters */
+static float sm_cutoff = 0.56f, sm_detune = 0.54f, sm_pad = 0.80f;
+static float sm_bass = 0.76f, sm_pulse = 0.56f, sm_rev = 0.68f;
+static float sm_dly = 0.48f, sm_cho = 0.60f, sm_shim = 0.38f;
+static float rev_in_gain = 1.0f;
+
+/* ---------------------------------- Layer 5: DIGITAL CATHEDRAL FX --- */
+#define CHO_N 1024
+#define CHO_MASK (CHO_N - 1)
+static float cho_l[CHO_N] EN_POOL;
+static float cho_r[CHO_N] EN_POOL;
+static int cho_w = 0;
+static float cho_lfo = 0.0f;
+
+static inline float cho_read(const float *buf, float d)
+{
+    int k = (int)d;
+    float f = d - (float)k;
+    int i0 = (cho_w - k) & CHO_MASK;
+    int i1 = (i0 - 1) & CHO_MASK;
+    return buf[i0] + (buf[i1] - buf[i0]) * f;
+}
+
+#define DLY_N 20000
+static int16_t dly_l[DLY_N] EN_POOL;
+static int16_t dly_r[DLY_N] EN_POOL;
+static int dly_w = 0, dly_half = 0;
+static float dly_len = 7000.0f, dly_len_t = 7000.0f;
+static float dly_lp_l = 0.0f, dly_lp_r = 0.0f;
+static float dly_prev_l = 0.0f, dly_prev_r = 0.0f;
+static float dly_cur_l = 0.0f, dly_cur_r = 0.0f;
+
+static inline float dly_tap(const int16_t *b, float d)
+{
+    int k = (int)d;
+    float f = d - (float)k;
+    int i0 = dly_w - k;
+    if (i0 < 0) i0 += DLY_N;
+    int i1 = i0 - 1;
+    if (i1 < 0) i1 += DLY_N;
+    return ((float)b[i0] + ((float)b[i1] - (float)b[i0]) * f) * (1.0f / 32000.0f);
+}
+
+#define DS(n) (((n) * 14818 + 5000) / 10000)
+#define PRE_N 1323
+#define EXC DS(16)
+enum { L_PRE, L_IN1, L_IN2, L_IN3, L_IN4, L_APL, L_D1L, L_AP2L, L_D2L, L_APR, L_D1R, L_AP2R, L_D2R, L_N };
+static const int DL_LEN[L_N] = {PRE_N, DS(142), DS(107), DS(379), DS(277), DS(672) + EXC + 2, DS(4453), DS(1800),
+                                DS(3720), DS(908) + EXC + 2, DS(4217), DS(2656), DS(3163)};
+#define DL_TOTAL (PRE_N + DS(142) + DS(107) + DS(379) + DS(277) + DS(672) + DS(4453) + DS(1800) + DS(3720) + DS(908) + \
+                  DS(4217) + DS(2656) + DS(3163) + 2 * (EXC + 2))
+static float pl_buf[DL_TOTAL] EN_POOL;
+typedef struct {
+    float *b;
+    int n, i;
+} dl_t;
+static dl_t dl[L_N];
+static float pl_bw, pl_damp_l, pl_damp_r, pl_decay = 0.72f, pl_decay_t = 0.72f, pl_dd2 = 0.5f;
+static float pl_lfo_s = 0.0f, pl_lfo_c = 1.0f;
+
+#define SHIM_N 2048
+#define SHIM_MASK (SHIM_N - 1)
+static float shim_buf[SHIM_N] EN_POOL;
+static int shim_w = 0;
+static float shim_ph = 0.0f;
+static float shim_lp = 0.0f;
+
+static inline float shim_step(float in)
+{
+    float p1, p2, w1, w2, d1, d2, s1, s2, out;
+    int k;
+    float f;
+    shim_buf[shim_w] = in;
+    p1 = shim_ph;
+    p2 = p1 + 0.5f;
+    if (p2 >= 1.0f) p2 -= 1.0f;
+    d1 = (1.0f - p1) * 1400.0f + 16.0f;
+    d2 = (1.0f - p2) * 1400.0f + 16.0f;
+    w1 = 0.5f - 0.5f * fm_cosf(p1 * FM_TWO_PI);
+    w2 = 0.5f - 0.5f * fm_cosf(p2 * FM_TWO_PI);
+    k = (int)d1; f = d1 - (float)k;
+    s1 = shim_buf[(shim_w - k) & SHIM_MASK] * (1.0f - f) + shim_buf[(shim_w - k - 1) & SHIM_MASK] * f;
+    k = (int)d2; f = d2 - (float)k;
+    s2 = shim_buf[(shim_w - k) & SHIM_MASK] * (1.0f - f) + shim_buf[(shim_w - k - 1) & SHIM_MASK] * f;
+    shim_w = (shim_w + 1) & SHIM_MASK;
+    shim_ph += 1.0f / 1400.0f;
+    if (shim_ph >= 1.0f) shim_ph -= 1.0f;
+    out = s1 * w1 + s2 * w2;
+    shim_lp += 0.25f * (out - shim_lp);
+    return fm_flush(shim_lp);
+}
+
+static inline float tap(const dl_t *d, int k)
+{
+    int j = d->i - k;
+    return d->b[j < 0 ? j + d->n : j];
+}
+static inline void push(dl_t *d, float x)
+{
+    d->b[d->i] = x;
+    if (++d->i >= d->n) d->i = 0;
+}
+static inline float allpass(dl_t *d, int len, float x, float g)
+{
+    float z = tap(d, len), v = x - g * z;
+    push(d, fm_flush(v));
+    return z + g * v;
+}
+static inline float allpass_mod(dl_t *d, float len, float x, float g)
+{
+    int k = (int)len;
+    float f = len - (float)k;
+    float z = tap(d, k) + (tap(d, k + 1) - tap(d, k)) * f;
+    float v = x - g * z;
+    push(d, fm_flush(v));
+    return z + g * v;
+}
+
+static inline void reverb_step(float in, float *ol, float *or_)
+{
+    float x, a, b, damp, fb_l, fb_r, sh;
+    fb_l = tap(&dl[L_D2R], DS(3163));
+    fb_r = tap(&dl[L_D2L], DS(3720));
+    sh = shim_step((fb_l + fb_r) * 0.5f);
+    float shim_amt = en_frozen ? 0.0f : (sm_shim * sm_shim * 0.28f);
+    push(&dl[L_PRE], in + sh * shim_amt);
+    x = tap(&dl[L_PRE], PRE_N);
+    pl_bw += 0.68f * (x - pl_bw);
+    x = allpass(&dl[L_IN1], DS(142), pl_bw, 0.75f);
+    x = allpass(&dl[L_IN2], DS(107), x, 0.75f);
+    x = allpass(&dl[L_IN3], DS(379), x, 0.625f);
+    x = allpass(&dl[L_IN4], DS(277), x, 0.625f);
+    {
+        float s = pl_lfo_s + 0.00011f * pl_lfo_c;
+        float c = pl_lfo_c - 0.00011f * s;
+        pl_lfo_s = s;
+        pl_lfo_c = c;
+    }
+    damp = en_frozen ? 0.92f : (0.34f + 0.46f * sm_shim);
+    a = allpass_mod(&dl[L_APL], (float)DS(672) + (float)EXC * pl_lfo_s, x + pl_decay * fb_l, -0.7f);
+    push(&dl[L_D1L], a);
+    b = tap(&dl[L_D1L], DS(4453));
+    pl_damp_l += damp * (b - pl_damp_l);
+    b = allpass(&dl[L_AP2L], DS(1800), pl_damp_l * pl_decay, pl_dd2);
+    push(&dl[L_D2L], b);
+
+    a = allpass_mod(&dl[L_APR], (float)DS(908) + (float)EXC * pl_lfo_c, x + pl_decay * fb_r, -0.7f);
+    push(&dl[L_D1R], a);
+    b = tap(&dl[L_D1R], DS(4217));
+    pl_damp_r += damp * (b - pl_damp_r);
+    b = allpass(&dl[L_AP2R], DS(2656), pl_damp_r * pl_decay, pl_dd2);
+    push(&dl[L_D2R], b);
+
+    *ol = 0.58f * (tap(&dl[L_D1R], DS(266)) + tap(&dl[L_D1R], DS(2974)) - tap(&dl[L_AP2R], DS(1913)) +
+                   tap(&dl[L_D2R], DS(1996)) - tap(&dl[L_D1L], DS(1990)) - tap(&dl[L_AP2L], DS(187)) -
+                   tap(&dl[L_D2L], DS(1066)));
+    *or_ = 0.58f * (tap(&dl[L_D1L], DS(353)) + tap(&dl[L_D1L], DS(3627)) - tap(&dl[L_AP2L], DS(1228)) +
+                    tap(&dl[L_D2L], DS(2673)) - tap(&dl[L_D1R], DS(2111)) - tap(&dl[L_AP2R], DS(335)) -
+                    tap(&dl[L_D2R], DS(121)));
+}
+
+static void fx_clear(void)
+{
+    int i;
+    float *p = pl_buf;
+    for (i = 0; i < L_N; i++) {
+        dl[i].b = p;
+        dl[i].n = DL_LEN[i];
+        dl[i].i = 0;
+        p += DL_LEN[i];
+    }
+    for (i = 0; i < DL_TOTAL; i++) pl_buf[i] = 0.0f;
+    for (i = 0; i < CHO_N; i++) cho_l[i] = cho_r[i] = 0.0f;
+    for (i = 0; i < DLY_N; i++) dly_l[i] = dly_r[i] = 0;
+    for (i = 0; i < SHIM_N; i++) shim_buf[i] = 0.0f;
+    pl_bw = pl_damp_l = pl_damp_r = 0.0f;
+    pl_lfo_s = 0.0f;
+    pl_lfo_c = 1.0f;
+    dly_lp_l = dly_lp_r = dly_prev_l = dly_prev_r = dly_cur_l = dly_cur_r = 0.0f;
+    shim_lp = 0.0f;
+}
+
+/* ------------------------------------------- Data Sparks (crystal FM) --- */
+static void trigger_spark(int midi_note)
+{
+    spark_v_t *v = &spk[spk_rr];
+    spk_rr = (spk_rr + 1) % NSPK;
+    while (midi_note < 72) midi_note += 12;
+    while (midi_note > 96) midi_note -= 12;
+    float f = m2f((float)midi_note);
+    v->ph_c = 0.0f;
+    v->ph_m = 0.0f;
+    v->dt_c = f * (1.0f / EN_SR);
+    /* Glassy crystalline ratio (2.0 or 3.01 for delicate celesta/bell halo) */
+    v->dt_m = v->dt_c * ((frand() > 0.45f) ? 2.0f : 3.005f);
+    if (v->dt_m > 0.45f) v->dt_m = 0.45f;
+    v->env = 1.0f;
+    v->mod_env = 1.0f;
+    v->pan = (frand() - 0.5f) * 1.4f;
+    v->on = 1;
+    en_spark_glow = 1.0f;
+    en_spark_cnt++;
+}
+
+/* ------------------------------------------- chord & voice allocation --- */
+static void update_scale(void)
+{
+    scale_n = en_scale_notes(scale_pool, scale_steps);
+    if (scale_n < 3) {
+        scale_pool = EN_SCALE_POOL[0];
+        scale_n = en_scale_notes(scale_pool, scale_steps);
+    }
+}
+
+/* Build a cinematic 4-voice TRON voicing with selectable flavor (triad, add9/sus2, 7th, open 5th+9th) */
+static void build_degree_chord(int deg, int flavor, int base_oct_midi, uint8_t out[EN_NPAD], uint8_t *out_root_pc)
+{
+    int root_pc = par[P_ROOT];
+    int d0 = ((deg % scale_n) + scale_n) % scale_n;
+    int d1 = (d0 + 1) % scale_n; /* 2nd / 9th */
+    int d2 = (d0 + 2) % scale_n; /* 3rd */
+    int d4 = (d0 + 4) % scale_n; /* 5th */
+    int d6 = (d0 + 6) % scale_n; /* 7th */
+
+    int n0 = base_oct_midi + scale_steps[d0];
+    int n5 = base_oct_midi + scale_steps[d4] + (d4 < d0 ? 12 : 0);
+    int n3 = base_oct_midi + 12 + scale_steps[d2] + (d2 < d0 ? 12 : 0);
+    int n9 = base_oct_midi + 12 + scale_steps[d1] + (d1 < d0 ? 12 : 0);
+    int n7 = base_oct_midi + 12 + scale_steps[d6] + (d6 < d0 ? 12 : 0);
+
+    while (n0 < 48) { n0 += 12; n5 += 12; n3 += 12; n9 += 12; n7 += 12; }
+    while (n0 > 60) { n0 -= 12; n5 -= 12; n3 -= 12; n9 -= 12; n7 -= 12; }
+    while (n3 > 76) n3 -= 12;
+    while (n9 > 79) n9 -= 12;
+    while (n7 > 79) n7 -= 12;
+
+    out[0] = (uint8_t)n0;
+    out[1] = (uint8_t)n5;
+    if (flavor == 1) {       /* lush add9 / sus2 cinema voicing */
+        out[2] = (uint8_t)n3;
+        out[3] = (uint8_t)n9;
+    } else if (flavor == 2) { /* wistful min7 / maj7 */
+        out[2] = (uint8_t)n3;
+        out[3] = (uint8_t)n7;
+    } else if (flavor == 3) { /* monumental open 5th + oct + 9th (Solar Sailer / Outlands!) */
+        out[2] = (uint8_t)(n0 + 12);
+        out[3] = (uint8_t)n9;
+    } else {                  /* classic brass triad + octave */
+        out[2] = (uint8_t)n3;
+        out[3] = (uint8_t)(n0 + 12);
+    }
+    *out_root_pc = (uint8_t)((root_pc + scale_steps[d0]) % 12);
+}
+
+static void trigger_bass(uint8_t midi_note, int retrigger)
+{
+    int bn = (int)midi_note;
+    while (bn > 47) bn -= 12;
+    while (bn < 31) bn += 12;
+    bass.note = (uint8_t)bn;
+    bass.freq_t = m2f((float)bn);
+    if (bass.freq <= 1.0f || !bass.gate)
+        bass.freq = bass.freq_t;
+    bass.gate = 1;
+    if (retrigger)
+        bass.fenv = 1.0f;
+    en_bass_note = bass.note;
+    en_bass_cnt++;
+}
+
+static void apply_chord_to_pad(const uint8_t notes[EN_NPAD], uint8_t root_pc, int retrigger, int use_pedal)
+{
+    int i;
+    chord_root_pc = root_pc;
+    en_chord_root = root_pc;
+    for (i = 0; i < EN_NPAD; i++) {
+        chord_notes[i] = notes[i];
+        en_chord[i] = notes[i];
+        pad[i].note = notes[i];
+        pad[i].freq_t = m2f((float)notes[i]);
+        if (pad[i].freq <= 1.0f)
+            pad[i].freq = pad[i].freq_t;
+        pad[i].gate = 1;
+        pad[i].held_key = 0;
+        if (retrigger)
+            pad[i].fenv = fm_minf(pad[i].fenv, SCENES[cur_scene].introspective ? 0.45f : 0.22f);
+        en_pad_note[i] = notes[i];
+    }
+    if (use_pedal)
+        trigger_bass((uint8_t)(36 + par[P_ROOT]), retrigger);
+    else
+        trigger_bass(notes[0], retrigger);
+}
+
+static void advance_auto_chord(void)
+{
+    uint8_t notes[EN_NPAD];
+    uint8_t rpc;
+    int idx = prog_idx & 7;
+    int deg = SCENES[cur_scene].prog[idx];
+    int flv = SCENES[cur_scene].flavor[idx];
+    int base = 48 + par[P_ROOT];
+    int pedal = SCENES[cur_scene].pedal_bass && (idx != 6); /* lift pedal on climax chord 6! */
+    build_degree_chord(deg, flv, base, notes, &rpc);
+    apply_chord_to_pad(notes, rpc, 1, pedal);
+    /* Drop an ethereal crystal spark on chord changes in spacious scenes */
+    if (SCENES[cur_scene].spark_prob >= 40 && par[P_SHIMMER] > 20)
+        trigger_spark(notes[3] + 12);
+    prog_idx = (prog_idx + 1) & 7;
+}
+
+static void update_arp_mask(void)
+{
+    static const uint16_t MASKS[EN_NARPPAT] = {
+        0xFFFFu, 0xFFFFu, 0xFFFFu, 0xAAAAu, 0xF77Fu, 0xDD7Du,
+    };
+    int p = par[P_ARPPAT];
+    en_arp_mask = MASKS[(unsigned)p < EN_NARPPAT ? p : 0];
+}
+
+static void update_timing(void)
+{
+    float bpm = (float)par[P_TEMPO];
+    int dt = par[P_DTIME];
+    if (bpm < 55.0f) bpm = 55.0f;
+    step_len = EN_SR * 60.0f / (bpm * 4.0f);
+    float beats = DTIME_BEATS[(unsigned)dt < EN_NDTIMES ? dt : 1];
+    float d = beats * (60.0f / bpm) * (EN_SR * 0.5f);
+    dly_len_t = fm_clampf(d, 400.0f, (float)(DLY_N - 16));
+}
+
+static void handle_note_on(int note, int vel)
+{
+    int i;
+    (void)vel;
+    if (note < 24 || note > 108) return;
+    int found = 0;
+    for (i = 0; i < held_cnt; i++)
+        if (held_notes[i] == (uint8_t)note) found = 1;
+    if (!found && held_cnt < 8)
+        held_notes[held_cnt++] = (uint8_t)note;
+    user_override = 1;
+    user_idle_steps = 0;
+    en_pulse_cnt++;
+
+    if (par[P_CHORDMODE]) {
+        int rel = ((note - par[P_ROOT]) % 12 + 12) % 12;
+        int best_deg = 0, best_d = 99;
+        for (i = 0; i < scale_n; i++) {
+            int d = rel - scale_steps[i];
+            if (d < 0) d = -d;
+            if (d < best_d) { best_d = d; best_deg = i; }
+        }
+        int base_oct = ((note - par[P_ROOT]) / 12) * 12 + par[P_ROOT];
+        if (base_oct < 48) base_oct = 48 + par[P_ROOT];
+        uint8_t notes[EN_NPAD];
+        uint8_t rpc;
+        build_degree_chord(best_deg, (best_deg & 1) ? 1 : 2, base_oct, notes, &rpc);
+        apply_chord_to_pad(notes, rpc, 1, 0);
+        if (par[P_SHIMMER] > 35)
+            trigger_spark(notes[3] + 12);
+    } else {
+        int slot = -1;
+        for (i = 0; i < EN_NPAD; i++)
+            if (pad[i].held_key == (uint8_t)note) { slot = i; break; }
+        if (slot < 0) {
+            for (i = 0; i < EN_NPAD; i++)
+                if (!pad[i].gate) { slot = i; break; }
+        }
+        if (slot < 0) {
+            uint32_t oldest = 0xFFFFFFFFu;
+            slot = 0;
+            for (i = 0; i < EN_NPAD; i++)
+                if (pad[i].age < oldest) { oldest = pad[i].age; slot = i; }
+        }
+        pad[slot].note = (uint8_t)note;
+        pad[slot].held_key = (uint8_t)note;
+        pad[slot].freq_t = m2f((float)note);
+        pad[slot].freq = pad[slot].freq_t;
+        pad[slot].gate = 1;
+        pad[slot].fenv = 0.1f;
+        pad[slot].age = ++voice_age;
+        chord_notes[slot] = (uint8_t)note;
+        en_chord[slot] = (uint8_t)note;
+        en_pad_note[slot] = (uint8_t)note;
+        uint8_t lo = held_notes[0];
+        for (i = 1; i < held_cnt; i++)
+            if (held_notes[i] < lo) lo = held_notes[i];
+        chord_root_pc = (uint8_t)(lo % 12u);
+        en_chord_root = chord_root_pc;
+        trigger_bass(lo, 1);
+    }
+}
+
+static void handle_note_off(int note)
+{
+    int i, j;
+    for (i = 0; i < held_cnt; i++) {
+        if (held_notes[i] == (uint8_t)note) {
+            for (j = i; j < held_cnt - 1; j++)
+                held_notes[j] = held_notes[j + 1];
+            held_cnt--;
+            break;
+        }
+    }
+    if (!par[P_CHORDMODE]) {
+        for (i = 0; i < EN_NPAD; i++)
+            if (pad[i].held_key == (uint8_t)note) {
+                pad[i].held_key = 0;
+                if (!en_playing && !en_frozen)
+                    pad[i].gate = 0;
+            }
+        if (held_cnt == 0 && !en_playing && !en_frozen)
+            bass.gate = 0;
+    } else if (held_cnt == 0 && !en_playing && !en_frozen) {
+        for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
+        bass.gate = 0;
+    }
+}
+
+/* ------------------------------------------- Light Pulse 16th-step --- */
+static void step_sixteenth(void)
+{
+    static const uint8_t BERLIN_IDX[8] = {0, 2, 1, 3, 2, 3, 1, 2};
+    static const uint8_t DEREZZ_IDX[8] = {0, 0, 2, 1, 3, 0, 2, 3};
+    int s = (int)(step_cnt & 15u);
+    int pat = par[P_ARPPAT];
+    int intro = SCENES[cur_scene].introspective;
+    int note_out = -1;
+    int accent = 0;
+
+    en_arp_step = (uint8_t)s;
+    en_bars = step_cnt;
+
+    /* Auto chord progression: 4 bars on energetic scenes, 6 bars (96 sixteenths) on introspective pieces */
+    uint32_t chord_len = intro ? 96u : 64u;
+    if (en_playing && !en_frozen) {
+        if (held_cnt == 0) {
+            if (user_override) {
+                if (++user_idle_steps >= chord_len) {
+                    user_override = 0;
+                    user_idle_steps = 0;
+                }
+            } else if (++auto_bar_steps >= chord_len) {
+                auto_bar_steps = 0;
+                advance_auto_chord();
+            }
+        }
+    }
+
+    if ((s & 3) == 0) {
+        pump_phase = 0.0f;
+        if (s == 0) en_bass_cnt++;
+    }
+
+    /* Sparse crystalline Data Sparks floating in introspective / spacious scenes */
+    if (en_playing && (s == 2 || s == 7 || s == 11 || s == 14) && par[P_SHIMMER] > 18) {
+        float prob = (float)SCENES[cur_scene].spark_prob * 0.0042f * ((float)par[P_SHIMMER] * 0.01f);
+        if (frand() < prob) {
+            int pick = (int)(frand() * 4.0f) & 3;
+            int sn = chord_notes[pick] + ((frand() > 0.35f) ? 12 : 24);
+            trigger_spark(sn);
+        }
+    }
+
+    uint8_t pool[4];
+    int n_pool = 4, i;
+    if (!par[P_CHORDMODE] && held_cnt > 0) {
+        n_pool = held_cnt < 4 ? held_cnt : 4;
+        for (i = 0; i < n_pool; i++) pool[i] = held_notes[i];
+    } else {
+        for (i = 0; i < 4; i++) pool[i] = chord_notes[i];
+    }
+    for (i = 0; i < n_pool - 1; i++) {
+        int j;
+        for (j = i + 1; j < n_pool; j++) {
+            if (pool[j] < pool[i]) {
+                uint8_t t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+            }
+        }
+    }
+
+    /* Introspective scenes naturally thin out the pulse to half-time / floating 8ths when Pulse knob is low */
+    int skip_intro = intro && (par[P_PULSE] < 45) && ((s & 1) != 0);
+
+    if (en_playing && par[P_PULSE] > 0 && !skip_intro) {
+        int idx = 0;
+        switch (pat) {
+        case 0:
+            idx = s % n_pool;
+            note_out = pool[idx] + ((s / n_pool) & 1 ? 12 : 0);
+            accent = (s % 4) == 0;
+            break;
+        case 1:
+            idx = (n_pool - 1) - (s % n_pool);
+            note_out = pool[idx] + (((s / n_pool) & 1) == 0 ? 12 : 0);
+            accent = (s % 4) == 0;
+            break;
+        case 2: {
+            int cycle = n_pool > 1 ? (2 * n_pool - 2) : 1;
+            int k = s % cycle;
+            idx = k < n_pool ? k : (cycle - k);
+            note_out = pool[idx] + ((s & 8) ? 12 : 0);
+            accent = (k == 0 || k == n_pool - 1);
+            break;
+        }
+        case 3:
+            note_out = pool[0] + ((s & 1) ? 12 : 0);
+            accent = (s % 4) == 2;
+            break;
+        case 4:
+            if (s == 7 || s == 15) {
+                note_out = -1;
+            } else {
+                idx = BERLIN_IDX[s & 7] % n_pool;
+                note_out = pool[idx] + ((s >= 8 && (s & 1)) ? 12 : 0);
+                accent = (s % 3) == 0;
+            }
+            break;
+        case 5:
+            if (s == 5 || s == 11) {
+                note_out = -1;
+            } else {
+                idx = DEREZZ_IDX[s & 7] % n_pool;
+                note_out = pool[idx] + ((s & 2) ? 12 : 0);
+                accent = (s == 0 || s == 3 || s == 6 || s == 10 || s == 14);
+            }
+            break;
+        }
+
+        if (note_out > 0) {
+            if (note_out > 92) note_out -= 12;
+            if (note_out < 48) note_out += 12;
+            arp.note = (uint8_t)note_out;
+            arp.freq = m2f((float)note_out);
+            arp.gate = 1;
+            arp.fenv = accent ? 1.0f : 0.72f;
+            arp.accent = (uint8_t)accent;
+            arp.pan = ((s & 1) ? 0.36f : -0.36f) * (accent ? 1.2f : 0.8f);
+            float gfrac = (float)par[P_GATE] * 0.01f;
+            arp.gate_rem = (uint32_t)(step_len * (intro ? gfrac * 1.4f : gfrac));
+            if (arp.gate_rem < 128u) arp.gate_rem = 128u;
+            en_arp_note = (uint8_t)note_out;
+            en_arp_glow = accent ? 1.0f : 0.72f;
+            en_pulse_cnt++;
+            if (par[P_MIDI])
+                en_midi_out(0x90u, (uint32_t)note_out, accent ? 112u : 84u);
+        } else {
+            arp.gate = 0;
+        }
+    }
+    step_cnt++;
+}
+
+static void clock_pulse(void)
+{
+    if (par[P_MIDI]) en_midi_out(0xF8u, 0, 0);
+    if (clk_ticks % 6u == 0u) step_sixteenth();
+    clk_ticks++;
+}
+
+/* ----------------------------------------------------- command drain --- */
+static void drain(void)
+{
+    while (qr != qw) {
+        uint32_t w = q[qr];
+        uint32_t cmd = w & 0xFFu;
+        uint32_t a = (w >> 8) & 0xFFu;
+        int b = (int16_t)(w >> 16);
+        BARRIER();
+        qr = (qr + 1u) & (QN - 1u);
+        switch (cmd) {
+        case C_SET:
+            if (a < P_NPARAMS) {
+                par[a] = (int16_t)b;
+                if (a == P_TUNE) tune_mul = fm_exp2f((float)b * (1.0f / 1200.0f));
+                else if (a == P_TEMPO || a == P_DTIME) update_timing();
+                else if (a == P_ARPPAT) update_arp_mask();
+                else if (a == P_SCALE) {
+                    scale_pool = EN_SCALE_POOL[(unsigned)b < EN_NSCALES ? b : 0];
+                    update_scale();
+                }
+            }
+            break;
+        case C_POOL:
+            scale_pool = (uint32_t)b & 0xFFFu;
+            update_scale();
+            break;
+        case C_PLAY:
+            en_playing = (uint8_t)(b ? 1 : 0);
+            if (en_playing) {
+                pulse_left = 0.0f;
+                clk_ticks = 0;
+                step_cnt = 0;
+                auto_bar_steps = 0;
+                apply_chord_to_pad(chord_notes, chord_root_pc, 0, SCENES[cur_scene].pedal_bass);
+            } else if (!en_frozen && held_cnt == 0) {
+                int i;
+                for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
+                bass.gate = 0;
+                arp.gate = 0;
+            }
+            break;
+        case C_NEXT:
+            user_override = 0;
+            auto_bar_steps = 0;
+            advance_auto_chord();
+            break;
+        case C_FREEZE:
+            en_frozen = (uint8_t)(b ? 1 : 0);
+            if (en_frozen) {
+                int i;
+                for (i = 0; i < EN_NPAD; i++) pad[i].gate = 1;
+            } else if (!en_playing && held_cnt == 0) {
+                int i;
+                for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
+                bass.gate = 0;
+            }
+            break;
+        case C_SEED:
+            rng ^= (uint32_t)b * 2654435761u + 1u;
+            break;
+        case C_SCENE:
+            cur_scene = (int)((unsigned)a < EN_NSCENES ? a : 0);
+            prog_idx = 0;
+            auto_bar_steps = 0;
+            user_override = 0;
+            advance_auto_chord();
+            break;
+        case C_NOTEON:
+            handle_note_on((int)a, b);
+            break;
+        case C_NOTEOFF:
+            handle_note_off((int)a);
+            break;
+        case C_PANIC: {
+            int i;
+            held_cnt = 0;
+            en_playing = 0;
+            en_frozen = 0;
+            for (i = 0; i < EN_NPAD; i++) { pad[i].gate = 0; pad[i].env = 0.0f; }
+            for (i = 0; i < NSPK; i++) { spk[i].on = 0; spk[i].env = 0.0f; }
+            bass.gate = 0; bass.env = 0.0f;
+            arp.gate = 0; arp.env = 0.0f;
+            fx_clear();
+            break;
+        }
+        case C_CLK:
+            if (a == EN_CLK_TICK) {
+                en_ext = 1; ext_age = 0;
+                if (en_playing) clock_pulse();
+            } else if (a == EN_CLK_START || a == EN_CLK_CONTINUE) {
+                en_ext = 1; ext_age = 0; en_playing = 1;
+                if (a == EN_CLK_START) { clk_ticks = 0; step_cnt = 0; }
+            } else if (a == EN_CLK_STOP) {
+                en_playing = 0;
+            }
+            break;
+        }
+    }
+}
+
+/* ----------------------------------------------------------- init --- */
+void en_init(void)
+{
+    int i;
+    qr = qw = 0;
+    en_playing = en_frozen = en_ext = 0;
+    en_arp_step = en_arp_note = 0;
+    en_bars = en_pulse_cnt = en_bass_cnt = en_spark_cnt = 0;
+    en_pad_level = en_bass_level = en_arp_glow = en_spark_glow = en_out_peak = 0.0f;
+    for (i = 0; i < 12; i++) en_spec[i] = 0.0f;
+    held_cnt = 0;
+    cur_scene = 0;
+    prog_idx = 0;
+    for (i = 0; i < P_NPARAMS; i++) par[i] = SCENES[0].v[i];
+    scale_pool = EN_SCALE_POOL[par[P_SCALE]];
+    update_scale();
+    update_timing();
+    update_arp_mask();
+    dly_len = dly_len_t;
+    fx_clear();
+    for (i = 0; i < EN_NPAD; i++) {
+        pad[i].ph[0] = frand();
+        pad[i].ph[1] = frand();
+        pad[i].ph[2] = frand();
+        pad[i].ph_oct = frand();
+        pad[i].drift_ph = frand();
+        pad[i].drift_inc = (0.13f + 0.06f * (float)i) * (1.0f / EN_SR);
+        pad[i].breath_ph = (float)i * 0.27f;
+        pad[i].breath_inc = BREATH_HZ[i] * (1.0f / EN_SR);
+        pad[i].vib_ph = frand();
+        pad[i].env = pad[i].fenv = 0.0f;
+        pad[i].lp.ic1eq = pad[i].lp.ic2eq = 0.0f;
+        pad[i].form1.ic1eq = pad[i].form1.ic2eq = 0.0f;
+        pad[i].form2.ic1eq = pad[i].form2.ic2eq = 0.0f;
+        pad[i].gate = 0;
+        pad[i].held_key = 0;
+    }
+    for (i = 0; i < NSPK; i++) { spk[i].on = 0; spk[i].env = 0.0f; }
+    bass.ph_sub = bass.ph_saw = 0.0f;
+    bass.env = bass.fenv = 0.0f;
+    bass.lp.ic1eq = bass.lp.ic2eq = 0.0f;
+    bass.gate = 0;
+    arp.ph1 = arp.ph2 = arp.ph_fm = 0.0f;
+    arp.env = arp.fenv = 0.0f;
+    arp.lp.ic1eq = arp.lp.ic2eq = 0.0f;
+    arp.gate = 0;
+    advance_auto_chord();
+}
+
+/* ------------------------------------------------------ audio render --- */
+static float padl[BLK], padr[BLK], dryl[BLK], dryr[BLK], dlysend_l[BLK], dlysend_r[BLK], revsend[BLK];
+
+static void render_chunk(int32_t *out, uint32_t n, float gain)
+{
+    uint32_t j;
+    int v;
+    int intro = SCENES[cur_scene].introspective;
+
+    float k_sm = (float)n * (1.0f / 400.0f);
+    if (k_sm > 0.25f) k_sm = 0.25f;
+    sm_cutoff += ((float)par[P_CUTOFF] * 0.01f - sm_cutoff) * k_sm;
+    sm_detune += ((float)par[P_DETUNE] * 0.01f - sm_detune) * k_sm;
+    sm_pad    += ((float)par[P_PAD] * 0.01f    - sm_pad) * k_sm;
+    sm_bass   += ((float)par[P_BASS] * 0.01f   - sm_bass) * k_sm;
+    sm_pulse  += ((float)par[P_PULSE] * 0.01f  - sm_pulse) * k_sm;
+    sm_rev    += ((float)par[P_REVERB] * 0.01f - sm_rev) * k_sm;
+    sm_dly    += ((float)par[P_DELAY] * 0.01f  - sm_dly) * k_sm;
+    sm_cho    += ((float)par[P_CHORUS] * 0.01f - sm_cho) * k_sm;
+    sm_shim   += ((float)par[P_SHIMMER] * 0.01f - sm_shim) * k_sm;
+
+    /* Slow LFO + 35-second emotional tide */
+    float mod_amt = (float)par[P_MOD] * 0.01f;
+    lfo_ph += (0.16f + 0.52f * mod_amt) * ((float)n / EN_SR);
+    if (lfo_ph >= 1.0f) lfo_ph -= 1.0f;
+    float lfo = fm_sin_turns(lfo_ph);
+    en_lfo_val = lfo;
+
+    tide_ph += 0.028f * ((float)n / EN_SR);
+    if (tide_ph >= 1.0f) tide_ph -= 1.0f;
+    float tide = fm_sin_turns(tide_ph); /* -1..+1 slow emotional arc */
+
+    float beat_samples = step_len * 4.0f;
+    pump_phase += (float)n / (beat_samples > 100.0f ? beat_samples : 100.0f);
+    if (pump_phase >= 1.0f) pump_phase -= fm_floorf(pump_phase);
+    en_beat_phase = pump_phase;
+    float pump_curve = fm_clampf(pump_phase * 2.4f, 0.0f, 1.0f);
+    pump_curve = pump_curve * (2.0f - pump_curve);
+    float pump_depth = (en_playing && par[P_PULSE] > 18 && !intro) ? (mod_amt * 0.58f) : 0.0f;
+    float pump_gain = 1.0f - pump_depth * (1.0f - pump_curve);
+    en_pump_val = pump_gain;
+
+    pl_decay_t = 0.60f + 0.36f * (0.4f * sm_rev + 0.6f * sm_shim);
+    pl_decay += ((en_frozen ? 0.9994f : pl_decay_t) - pl_decay) * 0.018f;
+    pl_dd2 = fm_clampf(pl_decay + 0.14f, 0.25f, 0.52f);
+    rev_in_gain += ((en_frozen ? 0.0f : 1.0f) - rev_in_gain) * 0.035f;
+    dly_len += (dly_len_t - dly_len) * 0.012f;
+
+    for (j = 0; j < n; j++)
+        padl[j] = padr[j] = dryl[j] = dryr[j] = dlysend_l[j] = dlysend_r[j] = revsend[j] = 0.0f;
+
+    /* ---- LAYER 1: LEGACY PAD (Stereo CS-80 Brass / Adagio Cyber Strings) ---- */
+    float att_s = 0.020f + 3.2f * ((float)par[P_ATTACK] * 0.01f) * ((float)par[P_ATTACK] * 0.01f);
+    float rel_s = 0.14f  + 5.8f * ((float)par[P_RELEASE] * 0.01f) * ((float)par[P_RELEASE] * 0.01f);
+    float att_c = 1.0f - fm_expf(-1.0f / (att_s * EN_SR));
+    float rel_c = 1.0f - fm_expf(-1.0f / (rel_s * EN_SR));
+    float fbloom_c = 1.0f - fm_expf(-1.0f / ((0.08f + att_s * 0.95f) * EN_SR));
+    float det_spread = 0.0014f + 0.0120f * sm_detune * sm_detune;
+    int is_strings = par[P_PADCOLOR] != 0;
+    float base_cut_hz = 155.0f * fm_exp2f(sm_cutoff * 6.0f + lfo * mod_amt * 0.50f + tide * (intro ? 0.42f : 0.18f));
+    float pad_k = is_strings ? 1.50f : (1.72f - 0.85f * sm_detune * 0.5f - 0.42f * (float)par[P_DRIVE] * 0.01f);
+    if (pad_k < 0.58f) pad_k = 0.58f;
+    float pad_sum = 0.0f;
+
+    for (v = 0; v < EN_NPAD; v++) {
+        pad_v_t *pv = &pad[v];
+        if (!pv->gate && pv->env < 0.0004f) {
+            en_pad_amp[v] = 0.0f;
+            continue;
+        }
+        float pan = PAD_PAN[v];
+        /* Independent organic breathing tide per voice (stronger in introspective scenes!) */
+        pv->breath_ph += pv->breath_inc * (float)n;
+        if (pv->breath_ph >= 1.0f) pv->breath_ph -= 1.0f;
+        float breath_d = intro ? 0.34f : 0.14f;
+        float breath = 1.0f - breath_d * (0.5f - 0.5f * fm_sin_turns(pv->breath_ph));
+
+        float gl = (0.5f - 0.44f * pan) * sm_pad * 0.44f * breath;
+        float gr = (0.5f + 0.44f * pan) * sm_pad * 0.44f * breath;
+
+        /* Slow VCO drift + delayed orchestral/CS-80 aftertouch vibrato */
+        pv->drift_ph += pv->drift_inc * (float)n;
+        if (pv->drift_ph >= 1.0f) pv->drift_ph -= 1.0f;
+        pv->vib_ph += (is_strings ? 4.8f : 3.9f) * ((float)n / EN_SR);
+        if (pv->vib_ph >= 1.0f) pv->vib_ph -= 1.0f;
+        float vib_amt = (is_strings ? 0.0032f : 0.0018f) * pv->fenv * pv->fenv * (0.35f + 0.65f * mod_amt);
+        float pitch_mod = 1.0f + fm_sin_turns(pv->drift_ph) * (0.0018f + 0.0024f * sm_detune)
+                               + fm_sin_turns(pv->vib_ph) * vib_amt;
+
+        pv->freq += (pv->freq_t - pv->freq) * (intro ? 0.022f : 0.048f);
+        float dt0 = (pv->freq * pitch_mod) * (1.0f / EN_SR);
+        float dt1 = dt0 * (1.0f - det_spread);
+        float dt2 = dt0 * (1.0f + det_spread);
+        float dto = dt0 * 2.0f;
+        if (dto > 0.45f) dto = 0.45f;
+
+        float cut_v = base_cut_hz * (0.52f + 2.65f * pv->fenv * (is_strings ? 0.85f : 1.18f));
+        if (cut_v > 14200.0f) cut_v = 14200.0f;
+        float g_lp = fm_tanf(FM_PI * cut_v * (1.0f / EN_SR));
+        float g_f1 = is_strings ? fm_tanf(FM_PI * 620.0f * (1.0f / EN_SR)) : 0.0f;
+        float g_f2 = is_strings ? fm_tanf(FM_PI * (1950.0f + 500.0f * sm_cutoff) * (1.0f / EN_SR)) : 0.0f;
+
+        float ph0 = pv->ph[0], ph1 = pv->ph[1], ph2 = pv->ph[2], pho = pv->ph_oct;
+        float env = pv->env, fenv = pv->fenv;
+        int gate = pv->gate;
+
+        for (j = 0; j < n; j++) {
+            float s0, s1, s2, raw, flt, st_bias, sig;
+            env += ((gate ? 1.0f : 0.0f) - env) * (gate ? att_c : rel_c);
+            fenv += ((gate ? 1.0f : 0.0f) - fenv) * (gate ? fbloom_c : rel_c);
+
+            s0 = (2.0f * ph0 - 1.0f) - poly_blep(ph0, dt0);
+            s1 = (2.0f * ph1 - 1.0f) - poly_blep(ph1, dt1);
+            s2 = (2.0f * ph2 - 1.0f) - poly_blep(ph2, dt2);
+            ph0 += dt0; if (ph0 >= 1.0f) ph0 -= 1.0f;
+            ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+            ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
+
+            raw = (s0 * 0.44f + s1 * 0.32f + s2 * 0.32f);
+            st_bias = (s1 - s2) * 0.16f * sm_detune; /* stereo supersaw width! */
+            if (is_strings) {
+                float so = (2.0f * pho - 1.0f) - poly_blep(pho, dto);
+                pho += dto; if (pho >= 1.0f) pho -= 1.0f;
+                raw = raw * 0.80f + so * (0.24f * sm_detune);
+            }
+            flt = svf_lp(&pv->lp, raw, g_lp, pad_k);
+            if (is_strings) {
+                float b1 = svf_bp(&pv->form1, flt, g_f1, 1.10f);
+                float b2 = svf_bp(&pv->form2, flt, g_f2, 0.95f);
+                flt = flt * 0.68f + b1 * 0.28f + b2 * 0.26f;
+            }
+            sig = flt * env * pump_gain;
+            padl[j] += (sig + st_bias * env * 0.35f) * gl;
+            padr[j] += (sig - st_bias * env * 0.35f) * gr;
+        }
+        pv->ph[0] = ph0; pv->ph[1] = ph1; pv->ph[2] = ph2; pv->ph_oct = pho;
+        pv->env = env; pv->fenv = fenv;
+        en_pad_amp[v] = env * breath;
+        if (env > pad_sum) pad_sum = env;
+    }
+    en_pad_level = pad_sum;
+
+    /* ---- LAYER 2: GRID BASS (Moog Sub Sine + Saturated Saw) ---- */
+    if (sm_bass > 0.002f && (bass.gate || bass.env > 0.0005f)) {
+        float glide_s = 0.004f + 0.42f * ((float)par[P_GLIDE] * 0.01f) * ((float)par[P_GLIDE] * 0.01f);
+        float glide_c = 1.0f - fm_expf(-(float)n / (glide_s * EN_SR));
+        bass.freq += (bass.freq_t - bass.freq) * glide_c;
+        float dt_saw = bass.freq * (1.0f / EN_SR);
+        float dt_sub = dt_saw * 0.5f;
+        float drv = (float)par[P_DRIVE] * 0.01f;
+        float bcut = (105.0f + 720.0f * drv + 680.0f * bass.fenv * (0.4f + 0.6f * sm_cutoff));
+        if (bcut > 4200.0f) bcut = 4200.0f;
+        float g_b = fm_tanf(FM_PI * bcut * (1.0f / EN_SR));
+        float k_b = 1.45f - 0.65f * drv;
+        float drv_g = 1.15f + 2.4f * drv;
+        float batt_c = intro ? 0.0018f : 0.006f;
+        float brel_c = 0.00032f;
+        float fdec = 0.99965f;
+        float phs = bass.ph_sub, phw = bass.ph_saw, env = bass.env, fenv = bass.fenv;
+        float bg = sm_bass * 0.58f;
+        int bgate = bass.gate;
+        for (j = 0; j < n; j++) {
+            float sub, saw, x;
+            env += ((bgate ? 1.0f : 0.0f) - env) * (bgate ? batt_c : brel_c);
+            fenv *= fdec;
+            sub = fm_sin_turns(phs);
+            saw = (2.0f * phw - 1.0f) - poly_blep(phw, dt_saw);
+            phs += dt_sub; if (phs >= 1.0f) phs -= 1.0f;
+            phw += dt_saw; if (phw >= 1.0f) phw -= 1.0f;
+            saw = svf_lp(&bass.lp, saw, g_b, k_b);
+            x = fm_tanhf((sub * 0.68f + saw * (0.42f + 0.48f * drv)) * drv_g) * env * bg * (0.55f + 0.45f * pump_gain);
+            dryl[j] += x;
+            dryr[j] += x;
+            revsend[j] += x * (intro ? 0.14f : 0.09f);
+        }
+        bass.ph_sub = phs; bass.ph_saw = phw; bass.env = env; bass.fenv = fenv;
+        en_bass_level = env;
+    } else {
+        en_bass_level = 0.0f;
+    }
+
+    /* ---- LAYER 3: LIGHT PULSE (Berlin / Derezzed Arpeggiator) ---- */
+    if (sm_pulse > 0.002f && (arp.gate || arp.env > 0.0005f)) {
+        float atone = (float)par[P_ARPTONE] * 0.01f;
+        float dt1 = arp.freq * (1.0f / EN_SR);
+        float dt2 = dt1 * (1.0f + 0.0045f + 0.004f * sm_detune);
+        float dtfm = dt1 * 2.0f;
+        if (dtfm > 0.45f) dtfm = 0.45f;
+        float acut = (260.0f + 2200.0f * atone + 6800.0f * arp.fenv * (0.35f + 0.65f * atone));
+        if (acut > 13500.0f) acut = 13500.0f;
+        float g_a = fm_tanf(FM_PI * acut * (1.0f / EN_SR));
+        float k_a = 1.25f - 0.55f * atone;
+        float fdec = 1.0f - (0.00045f + 0.0014f * (1.0f - (float)par[P_GATE] * 0.008f));
+        float rel_a = intro ? 0.00065f : 0.0016f;
+        float ph1 = arp.ph1, ph2 = arp.ph2, phfm = arp.ph_fm;
+        float env = arp.env, fenv = arp.fenv;
+        float ag = sm_pulse * (arp.accent ? 0.46f : 0.34f);
+        float al = (0.5f - 0.42f * arp.pan) * ag;
+        float ar = (0.5f + 0.42f * arp.pan) * ag;
+        float fm_amt = atone * 0.55f;
+
+        for (j = 0; j < n; j++) {
+            float s1, s2, sq, ping, x;
+            if (arp.gate && arp.gate_rem > 0u) {
+                if (--arp.gate_rem == 0u) arp.gate = 0;
+            }
+            env += ((arp.gate ? 1.0f : 0.0f) - env) * (arp.gate ? (intro ? 0.018f : 0.08f) : rel_a);
+            fenv *= fdec;
+            s1 = (2.0f * ph1 - 1.0f) - poly_blep(ph1, dt1);
+            s2 = (2.0f * ph2 - 1.0f) - poly_blep(ph2, dt2);
+            sq = (ph1 < 0.5f ? 0.7f : -0.7f) + poly_blep(ph1, dt1) - poly_blep(ph1 < 0.5f ? ph1 + 0.5f : ph1 - 0.5f, dt1);
+            ping = fm_sin_turns(phfm + 0.35f * fenv * fm_sin_turns(phfm * 1.5f)) * fenv * fenv * fm_amt;
+            ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+            ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
+            phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
+
+            x = svf_lp(&arp.lp, s1 * 0.42f + s2 * 0.35f + sq * 0.28f, g_a, k_a) + ping * 0.35f;
+            x = fm_tanhf(x * 1.25f) * env;
+            dryl[j] += x * al;
+            dryr[j] += x * ar;
+            dlysend_l[j] += x * al * 0.88f;
+            dlysend_r[j] += x * ar * 0.88f;
+            revsend[j] += x * ag * (intro ? 0.65f : 0.42f);
+        }
+        arp.ph1 = ph1; arp.ph2 = ph2; arp.ph_fm = phfm;
+        arp.env = env; arp.fenv = fenv;
+    }
+
+    /* ---- LAYER 4: DATA SPARKS (Crystalline FM harmonics for introspective beauty) ---- */
+    float spk_lvl = (0.14f + 0.28f * sm_shim) * (intro ? 1.15f : 0.75f);
+    for (v = 0; v < NSPK; v++) {
+        spark_v_t *sv = &spk[v];
+        if (!sv->on) continue;
+        float phc = sv->ph_c, phm = sv->ph_m, env = sv->env, menv = sv->mod_env;
+        float dtc = sv->dt_c, dtm = sv->dt_m;
+        float sl = (0.5f - 0.45f * sv->pan) * spk_lvl;
+        float sr = (0.5f + 0.45f * sv->pan) * spk_lvl;
+        for (j = 0; j < n; j++) {
+            float m = fm_sin_turns(phm) * menv * 0.28f;
+            float x = fm_sin_turns(phc + m) * env;
+            phc += dtc; if (phc >= 1.0f) phc -= 1.0f;
+            phm += dtm; if (phm >= 1.0f) phm -= 1.0f;
+            env *= 0.99991f;  /* ~2.5 s crystal glass decay */
+            menv *= 0.99955f;
+            dryl[j] += x * sl * 0.55f;
+            dryr[j] += x * sr * 0.55f;
+            dlysend_l[j] += x * sl * 0.95f;
+            dlysend_r[j] += x * sr * 0.95f;
+            revsend[j] += x * spk_lvl * 1.15f; /* bathed in Digital Cathedral! */
+        }
+        sv->ph_c = phc; sv->ph_m = phm; sv->env = env; sv->mod_env = menv;
+        if (env < 0.0005f) sv->on = 0;
+    }
+
+    /* ---- LAYER 5: DIGITAL CATHEDRAL (Chorus -> Ping-Pong Delay -> Shimmer Plate) ---- */
+    float cho_depth = sm_cho * 185.0f;
+    float cho_wet = sm_cho * 0.68f;
+    float dly_fb = 0.28f + 0.50f * sm_dly;
+    float dly_mix = sm_dly * 0.72f;
+    float rev_mix = sm_rev * 1.30f;
+    float peak = 0.0f;
+
+    for (j = 0; j < n; j++) {
+        float cl_in = padl[j];
+        float cr_in = padr[j];
+        cho_l[cho_w] = cl_in;
+        cho_r[cho_w] = cr_in;
+        cho_lfo += 0.40f * (1.0f / EN_SR);
+        if (cho_lfo >= 1.0f) cho_lfo -= 1.0f;
+        float ls = fm_sin_turns(cho_lfo);
+        float lc = fm_sin_turns(cho_lfo + 0.25f);
+        float cl = cho_read(cho_l, 220.0f + ls * cho_depth);
+        float cr = cho_read(cho_r, 260.0f - lc * cho_depth);
+        cho_w = (cho_w + 1) & CHO_MASK;
+
+        float pl = cl_in * (1.0f - cho_wet * 0.35f) + cr * cho_wet;
+        float pr = cr_in * (1.0f - cho_wet * 0.35f) + cl * cho_wet;
+
+        float sl = dryl[j] + pl;
+        float sr = dryr[j] + pr;
+
+        /* Ping-Pong Stereo Delay */
+        float dl_in = dlysend_l[j] + pl * 0.24f;
+        float dr_in = dlysend_r[j] + pr * 0.24f;
+        float dl_out, dr_out;
+        if (dly_half == 0) {
+            dly_prev_l = dly_cur_l;
+            dly_prev_r = dly_cur_r;
+            float tl = dly_tap(dly_l, dly_len);
+            float tr = dly_tap(dly_r, dly_len * 0.75f);
+            dly_lp_l += 0.42f * (tl - dly_lp_l);
+            dly_lp_r += 0.42f * (tr - dly_lp_r);
+            dly_cur_l = fm_flush(dly_lp_l);
+            dly_cur_r = fm_flush(dly_lp_r);
+            float wl = fm_clampf(dl_in + dly_cur_r * dly_fb, -0.98f, 0.98f);
+            float wr = fm_clampf(dr_in + dly_cur_l * dly_fb, -0.98f, 0.98f);
+            dly_l[dly_w] = (int16_t)(wl * 32000.0f);
+            dly_r[dly_w] = (int16_t)(wr * 32000.0f);
+            if (++dly_w >= DLY_N) dly_w = 0;
+            dl_out = dly_prev_l;
+            dr_out = dly_prev_r;
+            dly_half = 1;
+        } else {
+            dl_out = 0.5f * (dly_prev_l + dly_cur_l);
+            dr_out = 0.5f * (dly_prev_r + dly_cur_r);
+            dly_half = 0;
+        }
+
+        /* Digital Cathedral Reverb */
+        float rin = (revsend[j] + (pl + pr) * 0.50f + (dl_out + dr_out) * 0.30f * dly_mix) * rev_in_gain;
+        float rwl, rwr;
+        reverb_step(rin, &rwl, &rwr);
+
+        /* Subtle stereo M/S widening on reverb return for vast cinema stage */
+        float rmid  = 0.5f * (rwl + rwr);
+        float rside = 0.5f * (rwl - rwr) * 1.28f;
+        rwl = rmid + rside;
+        rwr = rmid - rside;
+
+        float fl = (sl + dl_out * dly_mix + rwl * rev_mix) * 0.48f * gain;
+        float fr = (sr + dr_out * dly_mix + rwr * rev_mix) * 0.48f * gain;
+        fl = fm_tanhf(fl);
+        fr = fm_tanhf(fr);
+        float a = fm_maxf(fm_fabsf(fl), fm_fabsf(fr));
+        if (a > peak) peak = a;
+
+        out[2 * j]     = (int32_t)(fl * 8300000.0f);
+        out[2 * j + 1] = (int32_t)(fr * 8300000.0f);
+    }
+
+    en_arp_glow *= 0.93f;
+    en_spark_glow *= 0.96f;
+    en_out_peak = en_out_peak * 0.78f + peak * 0.22f;
+
+    /* Feed 12-band visual energy telemetry (zero FFT cost: derived from live engine layers!) */
+    {
+        float b_e = en_bass_level * sm_bass;
+        float p_e = en_pad_level * sm_pad;
+        float a_e = en_arp_glow * sm_pulse;
+        float s_e = en_spark_glow * (0.4f + 0.6f * sm_shim);
+        int i;
+        for (i = 0; i < 12; i++) {
+            float target;
+            if (i < 3) target = b_e * (1.0f - (float)i * 0.15f) + p_e * 0.35f;
+            else if (i < 8) target = p_e * (0.65f + 0.35f * fm_fabsf(fm_sinf((float)i * 0.9f + tide_ph * 18.0f))) + a_e * 0.55f;
+            else target = a_e * (0.85f - (float)(i - 8) * 0.12f) + s_e * 1.1f + p_e * sm_cutoff * 0.45f;
+            target = fm_clampf(target, 0.0f, 1.0f);
+            en_spec[i] = en_spec[i] * 0.72f + target * 0.28f;
+        }
+    }
+}
+
+void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
+{
+    const float gain = (float)gain_q12 * (1.0f / 4096.0f) * 2.0f;
+    drain();
+    if (en_ext && ++ext_age > 120u)
+        en_ext = 0;
+    while (n) {
+        uint32_t k = n > BLK ? BLK : n;
+        int timed = en_playing && !en_ext;
+        if (timed) {
+            if (pulse_left <= 0.0f) {
+                clock_pulse();
+                pulse_left += step_len * (1.0f / 6.0f);
+            }
+            if ((float)k > pulse_left)
+                k = (uint32_t)pulse_left + 1u;
+        }
+        if (k > n) k = n;
+        if (timed) pulse_left -= (float)k;
+        render_chunk(out, k, gain);
+        out += 2 * k;
+        n -= k;
+    }
+}

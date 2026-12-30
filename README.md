@@ -1,67 +1,117 @@
-# AMB-1 for the M-VAVE FM-1
+# THE GRID para el M-VAVE FM-1
 
-AMB-1 turns the M-VAVE FM-1 into a generative ambient machine, inspired by Brian Eno's
-*Music for Airports*. It plays itself from the moment it's switched on: breathing voices, soft
-bells on tape loops of unequal length, a gliding bass and quiet Euclidean percussion, all through
-a tape echo, a long tape loop and a plate reverb. You don't perform it, you tend it: pick a piece
-and a scale, take notes out, put them back, and let it grow.
+**THE GRID** convierte al **M-VAVE FM-1** en un sintetizador cinematográfico inspirado en
+*TRON: Legacy* y Daft Punk. Combina pads supersaw al estilo CS-80/Juno, un sub-bajo analógico
+saturado, un arpegiador *Berlin-school* en semicorcheas, armónicos cristalinos FM y una reverb de
+catedral con *shimmer* y **FREEZE** infinito, todo acompañado por una interfaz neón con **Light
+Cycles** reactivos al audio.
 
-![AMB-1's screen: the garden](docs/img/screen-garden.png) ![Voices](docs/img/screen-voices.png) ![Frozen](docs/img/screen-frozen.png)
+- **Autor:** Rex
+- **Hardware compatible:** M-VAVE FM-1 (flash `856014` y `B36014`)
+- **Funciones:** Audio por USB (grabable directamente en tu computadora), MIDI In/Out con reloj
+  MIDI, detección automática de audífonos/bocina y soporte para el
+  [Lector de pantalla FM-1](https://charlesvestal.github.io/fm1-reader/)
 
-- **Try it in your browser** (no FM-1 needed): <https://charlesvestal.github.io/fm1-amb/emu/>
-- **Install it** (Chrome or Edge, with the FM-1 plugged in): <https://charlesvestal.github.io/fm1-amb/install/>
-- **Read the manual**: <https://charlesvestal.github.io/fm1-amb/manual/> (source: [docs/MANUAL.md](docs/MANUAL.md))
-- **Download the firmware file**: [releases](https://github.com/charlesvestal/fm1-amb/releases)
+> Instalar firmwares alternativos corre bajo tu propia responsabilidad, aunque es difícil quedar
+> bloqueado: puedes volver en cualquier momento al firmware original de M-VAVE, y un FM-1 que falle
+> al arrancar dos veces inicia en un modo seguro accesible por USB.
 
-Installing it is at your own risk, though it's hard to get stuck: the web installer can put
-M-VAVE's own firmware back, and an FM-1 that fails to start twice comes up in a safe mode the
-installer can reach.
+## Arquitectura sonora
 
-## In short
+El motor DSP (`app/dsp/grid.c`, aritmética pura de punto flotante de precisión simple a 44.1 kHz)
+combina cinco capas:
 
-| | |
+1. **LEGACY PAD** — Supersaw estéreo PolyBLEP de 4 voces con dos timbres (`BRASS` estilo CS-80 y
+   `STRINGS` estilo Adagio), filtro pasa-bajos resonante ZDF, vibrato retardado, respiración
+   orgánica y *brass bloom*.
+2. **GRID BASS** — Bajo monofónico con sub-oscilador senoidal (−1 octava) + diente de sierra
+   PolyBLEP, filtro ZDF, saturación analógica asimétrica (`tanh`), *portamento glide*, soporte de
+   bajo pedal y bombeo *sidechain*.
+3. **LIGHT PULSE** — Arpegiador / secuenciador de semicorcheas con oscilador dual PolyBLEP +
+   *FM ping*, control de *gate* y 6 patrones: `UP`, `DOWN`, `UP/DN`, `OCTAVE`, `BERLIN` (estilo
+   *Son of Flynn*) y `DEREZZ`.
+4. **DATA SPARKS** — Armónicos cristalinos FM de 2 voces (vidrio/celesta) que flotan sobre las
+   escenas introspectivas y encienden destellos en pantalla.
+5. **DIGITAL CATHEDRAL** — Cadena estéreo completa: *Juno Ensemble Chorus* → *Ping-Pong Delay*
+   sincronizado al tempo (`1/8`, `1/8.`, `1/4`, `1/4.`, `1/2`) → Reverb de placa Dattorro con
+   *Crystal Shimmer* (+1 octava) y **FREEZE** infinito.
+
+## Visuales e interfaz neón
+
+- **Arranque animado:** logotipo neón de **THE GRID** con barrido láser a lo largo de los 27 LEDs
+  del teclado (pulsa cualquier tecla o botón para omitirlo).
+- **Arena Light Cycles:** dos motos de luz reactivas en la pantalla de 240×240 — la moto *Cyan*
+  reacciona al pulso del arpegiador y la moto naranja *Clu* al bajo y cambios de acorde, con
+  estelas, destellos de colisión y visualizador de espectro.
+- **Coreografía de LEDs:** las teclas iluminan la escala activa, el acorde actual, las notas del
+  arpegiador y las teclas pulsadas en tiempo real.
+
+## Escenas incluidas
+
+THE GRID incluye **8 escenas** con progresiones cinematográficas de 8 acordes, escalas (`Minor`,
+`Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y memoria independiente en flash:
+
+| # | Escena | Tonalidad | BPM | Carácter |
+|---|---|---|---|---|
+| 01 | **THE GRID** | Re menor (`D Minor`) | 94 | Apertura majestuosa de metales CS-80 y tensión ascendente |
+| 02 | **SOLAR SAILER** | Fa# menor (`F# Minor`) | 70 | Cuerdas introspectivas, bajo pedal y *Data Sparks* cristalinos |
+| 03 | **SON OF FLYNN** | Re dórico (`D Dorian`) | 118 | Pulso *Berlin-school* en semicorcheas y delay con puntillo |
+| 04 | **LIGHT CYCLE** | Mi frigio (`E Phrygian`) | 126 | Persecución estilo *Derezzed*, resonancia filosa y bajo saturado |
+| 05 | **ENCOM** | La menor (`A Minor`) | 108 | Cibernética mainframe, pings armónicos y estéreo Juno amplio |
+| 06 | **OUTLANDS** | Do menor armónica (`C HarmMin`) | 76 | Paisaje oscuro y cavernoso con metales graves profundos |
+| 07 | **SEA OF SIM** | Mib lidio (`Eb Lydian`) | 64 | Catedral de cristal meditativa con *shimmer* y *sparks* al máximo |
+| 08 | **FLYNN LIVES** | Sol lidio (`G Lydian`) | 102 | Clímax cinematográfico luminoso con metales y arpegios |
+
+## Controles rápidos
+
+| Control | Función |
 |---|---|
-| Keys | The scale: each key adds its note or takes it out |
-| PLAY · REC · EDIT | Grow / rest · freeze · the next chord |
-| HOME · ENV · ARP · LFO · SEQ · FX · GLO | The pages: Garden, Pad, Bells, Bass, Pulse, Space, Setup; KNOB 1–4 set their values, a layer's level on KNOB 1 |
-| SELECT | The previous or next page; with HOME held, the tempo |
-| ALGORITHM · PRESETS | The mode · the piece (eight of them) |
-| OCT− / OCT+ | The bells' octave |
-| SAVE | Saves; held, puts the piece back to its recipe |
+| **27 teclas** | Teclado en vivo en modo `POLY` o `SMART CHORD` (acordes inteligentes) |
+| **OCT− / OCT+** | Transposición de octava del teclado (`-2` a `+2`) |
+| **PLAY** | Inicia o detiene el arpegiador *Light Pulse* y la progresión de acordes |
+| **REC** | **FREEZE**: congela infinitamente *Digital Cathedral* y sostiene el pad |
+| **SEL** | Alterna entre modo `POLY` y `SMART CHORD` |
+| **EDIT** | Avanza inmediatamente al siguiente acorde de la escena |
+| **PRESETS** | Selecciona entre las 8 escenas (`01 THE GRID` – `08 FLYNN LIVES`) |
+| **ALGORITHM** | Cambia el patrón del arpegiador (en la página `SEQ`, cambia la escala) |
+| **SELECT** | Cambia de página; manteniendo **HOME** + girando **SELECT**, ajusta el BPM (`55–150`) |
+| **SAVE** | Guarda las 8 escenas en flash; mantenido **1.5 s**, restaura la escena actual a su receta original |
 
-Hold any button for a second and a card says what it does.
+### Páginas y perillas (`KNOB 1–4`)
 
-AMB-1 also tells the [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/) what its screen
-shows, over USB: the page and its knobs, a knob's value as it turns, the piece, the chord as it moves,
-and what each button did.
+| Botón | Página | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
+|---|---|---|---|---|---|
+| **HOME** | THE GRID | `CUTOFF` | `PULSE` | `SPACE` | `DETUNE` |
+| **ENV** | LEGACY PAD | `PAD` | `SWELL` | `RELEASE` | `COLOR` (`BRASS` / `STRINGS`) |
+| **ARP** | LIGHT PULSE | `LEVEL` | `PATTERN` | `GATE` | `TONE` |
+| **LFO** | GRID BASS | `BASS` | `DRIVE` | `GLIDE` | `PUMP` |
+| **SEQ** | IDENTITY DISC | `BPM` | `ROOT` | `SCALE` | `MODE` (`POLY` / `CHORD`) |
+| **FX** | CATHEDRAL | `CHORUS` | `DELAY` | `TIME` | `SHIMMER` |
+| **GLO** | SYSTEM | `TUNE` | `MIDI` | `LEDS` | `CPU` |
 
-The [manual](https://charlesvestal.github.io/fm1-amb/manual/) has the rest.
+## Compilación e instalación
 
-## Building and testing
+THE GRID es una aplicación sobre [fm1-base](https://github.com/charlesvestal/fm1-base) (`base/`,
+submódulo de git); clona el repositorio con `--recursive`. Los requisitos y la configuración de la
+cadena de herramientas están documentados en [BUILDING.md](BUILDING.md):
 
-AMB-1 is an app on [fm1-base](https://github.com/charlesvestal/fm1-base) (`base/`, a git submodule); clone with
-`--recursive`. The toolchain and prerequisites are in [BUILDING.md](BUILDING.md):
-
+```sh
+./build.sh                                              # compila app/build/tron.fwsc
+./build.sh --web                                        # compila el emulador web (app/build/emu/) con Emscripten
+./build.sh --host                                       # compila el simulador de escritorio
+python3 base/tools/fm1_install.py app/build/tron.fwsc   # instala el firmware en el FM-1 por USB
 ```
-sh tests/run_tests.sh                                  # the instrument, the app in a simulator, the web builds
-./build.sh                                             # app/build/amb.fwsc
-python3 base/tools/fm1_install.py app/build/amb.fwsc   # install it over USB
-```
 
-`app/build/host/amb_host SCRIPT OUTDIR` runs the whole app on a computer from a script
-(`tests/scenarios/*.amb`), with audio and screenshots coming out. `./build.sh --web` builds the same code for the
-browser (the emulator); `web/app/build.sh` builds the engine alone into a web app for phone and desktop.
+## Créditos y licencia
 
-## Credits
+- **THE GRID** desarrollado por **Rex**.
+- Construido sobre [fm1-base](https://github.com/charlesvestal/fm1-base) de Charles Vestal y
+  [felucca-bsp](https://github.com/hugelton/felucca-bsp), provenientes de
+  [Felucca](https://github.com/hugelton/Felucca) por Leo Kuroshita (Hügelton Instruments).
+- Reverb de placa basada en el algoritmo de Jon Dattorro (*Effect Design, Part 1*, JAES 1997).
+- La idea de ejecutar firmware del FM-1 en el navegador proviene de
+  [Groove OS](https://www.groove-os.com/).
+- Distribuido bajo licencia **MPL-2.0**; consulta [LICENSING.md](LICENSING.md) para más detalles.
 
-The idea comes from Brian Eno's generative music: *Music for Airports*' tape loops of unequal
-length, and the echo chain of *Discreet Music*. The reverb is Jon Dattorro's plate ("Effect Design,
-Part 1", JAES 1997), as in [FoMni-1](https://github.com/charlesvestal/fm1-fomni); the Euclidean
-rhythms are Godfried Toussaint's reading of Bjorklund's algorithm. AMB-1 is built on
-[fm1-base](https://github.com/charlesvestal/fm1-base) and [felucca-bsp](https://github.com/hugelton/felucca-bsp),
-from [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments). The idea of running
-FM-1 firmware in the browser comes from [Groove OS](https://www.groove-os.com/). MPL-2.0 (0.9 and earlier:
-GPL-3.0-only); see [LICENSING.md](LICENSING.md).
-
-M-VAVE and FM-1 are trademarks of their owners. AMB-1 is not affiliated with M-VAVE, Brian Eno or
-Hügelton Instruments.
+M-VAVE, FM-1 y TRON son marcas registradas de sus respectivos propietarios. THE GRID es un proyecto
+independiente y no está afiliado con M-VAVE, Disney ni Hügelton Instruments.
