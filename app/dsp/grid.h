@@ -87,6 +87,9 @@ void en_panic(void);
 void en_scene_load(int scene);
 void en_note_on(int midi_note, int vel);
 void en_note_off(int midi_note);
+void en_sustain(int on);
+void en_speaker_mode(int on);
+void en_boot_fx(int on);
 
 /* MIDI clock in */
 enum { EN_CLK_TICK, EN_CLK_START, EN_CLK_CONTINUE, EN_CLK_STOP };

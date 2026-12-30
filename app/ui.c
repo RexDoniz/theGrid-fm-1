@@ -72,7 +72,8 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
 #define KNB_Y  172
 #define KNB_H  68
 
-#define SPLASH_FRAMES 230u  /* ~3.85 s animated TRON: Legacy boot splash (+1.1 s) */
+#define CRT_FRAMES    54u   /* ~0.90 s 80s CRT TV power-on warm-up + static */
+#define SPLASH_FRAMES 265u  /* ~4.40 s total animated CRT + TRON: Legacy boot splash */
 
 /* ----------------------------------------------------- Light Cycles --- */
 #define TRAIL_MAX 28
@@ -114,6 +115,7 @@ static struct {
     uint32_t msg_until;
     int8_t touched;
     uint32_t touch_until;
+    int8_t last_hp;
     uint32_t frame;
     uint32_t sig[3];
     /* Light Cycle arena & particle state */
@@ -497,10 +499,95 @@ static void draw_rex_sig(int32_t x0, int32_t y0, int alpha)
     }
 }
 
+static void draw_crt_band(int32_t y0, int32_t h, uint32_t f)
+{
+    int32_t y, y1 = y0 + h - 1;
+    cv_begin(240, (uint32_t)h, K_BG);
+
+    if (f < 10u) {
+        /* Stage 1: Phosphor center dot igniting at (120, 120) */
+        if (120 >= y0 && 120 <= y1) {
+            int32_t ly = 120 - y0;
+            int32_t r = 1 + (int32_t)(f / 3u);
+            cv_disc(120, ly, r + 2, K_CYAN_BLOOM);
+            cv_disc(120, ly, r + 1, K_CYAN_HALO);
+            cv_disc(120, ly, r, K_CYAN_HOT);
+        }
+    } else if (f < 22u) {
+        /* Stage 2: Classic 80s CRT horizontal beam snapping across center */
+        if (120 >= y0 && 120 <= y1) {
+            int32_t ly = 120 - y0;
+            int32_t span = 8 + (int32_t)((f - 10u) * 10u);
+            if (span > 120) span = 120;
+            cv_rect(120 - span, ly - 2, span * 2, 5, K_CYAN_BLOOM);
+            cv_rect(120 - span, ly - 1, span * 2, 3, K_CYAN);
+            cv_rect(120 - span, ly, span * 2, 1, K_CYAN_HOT);
+            if (span < 118) {
+                cv_disc(120 - span, ly, 3, K_CYAN_HOT);
+                cv_disc(120 + span, ly, 3, K_CYAN_HOT);
+            }
+        }
+    } else {
+        /* Stage 3: Vertical CRT screen opening with static snow & scanlines */
+        float p = (float)(f - 22u) * (1.0f / (float)(CRT_FRAMES - 22u));
+        float e = 1.0f - (1.0f - p) * (1.0f - p);
+        int32_t half_h = 3 + (int32_t)(e * 119.0f);
+        int32_t ay0 = 120 - half_h;
+        int32_t ay1 = 120 + half_h;
+        if (ay0 < 0) ay0 = 0;
+        if (ay1 > 239) ay1 = 239;
+
+        int32_t cy0 = ay0 > y0 ? ay0 : y0;
+        int32_t cy1 = ay1 < y1 ? ay1 : y1;
+        if (cy0 <= cy1) {
+            int snow_lvl = f < 40u ? 14 : (int)((CRT_FRAMES - f) * 14u / (CRT_FRAMES - 40u));
+            uint16_t bg_c = mix16(K_BG, K_PANEL, snow_lvl > 8 ? 10 : snow_lvl);
+            cv_rect(0, cy0 - y0, 240, cy1 - cy0 + 1, bg_c);
+
+            /* Static snow streaks on even scanlines (odd rows stay dark CRT scanlines) */
+            for (y = cy0; y <= cy1; y++) {
+                int32_t ly = y - y0;
+                if ((y & 1) != 0) {
+                    cv_rect(0, ly, 240, 1, K_BG);
+                    continue;
+                }
+                int dots = 4 + snow_lvl;
+                int k;
+                for (k = 0; k < dots; k++) {
+                    uint32_t r = ui_rand();
+                    int32_t sx = (int32_t)(r % 232u);
+                    int32_t sw = 2 + (int32_t)((r >> 8) % 10u);
+                    uint32_t br = (r >> 12) & 7u;
+                    uint16_t sc = br == 0u ? K_CYAN_HOT : (br < 3u ? K_CYAN : (br < 5u ? K_GRID_HI : K_GRID));
+                    cv_rect(sx, ly, sw, 1, mix16(K_BG, sc, snow_lvl + 2));
+                }
+            }
+
+            /* Bright CRT top/bottom raster opening edge beams */
+            if (ay0 >= y0 && ay0 <= y1) {
+                cv_rect(0, ay0 - y0, 240, 2, K_CYAN);
+                cv_rect(0, ay0 - y0, 240, 1, K_CYAN_HOT);
+            }
+            if (ay1 >= y0 && ay1 <= y1) {
+                int32_t ly = ay1 - y0;
+                if (ly > 0) cv_rect(0, ly - 1, 240, 2, K_CYAN);
+                cv_rect(0, ly, 240, 1, K_CYAN_HOT);
+            }
+        }
+    }
+    cv_blit(0, y0);
+}
+
 static void draw_splash(void)
 {
     uint32_t f = ui.frame;
     int i;
+    if (f < CRT_FRAMES) {
+        draw_crt_band(0, 136, f);
+        draw_crt_band(136, 104, f);
+        return;
+    }
+    uint32_t tf = f - CRT_FRAMES;
     /* --- TOP HALF (y = 0..135): Deep Sky + Identity Disc + "THE GRID" Logo + Horizon Beam --- */
     cv_begin(240, 136, K_BG);
     /* Atmospheric indigo-to-cyan sky gradient */
@@ -510,10 +597,10 @@ static void draw_splash(void)
         cv_rect(0, i, 240, 2, sc);
     }
     /* Subtle background rotating TRON Identity Disc behind logo */
-    if (f > 18u) {
-        int dglow = (int)fm_minf((float)(f - 18u) * 0.4f, 12.0f);
+    if (tf > 18u) {
+        int dglow = (int)fm_minf((float)(tf - 18u) * 0.4f, 12.0f);
         uint16_t dc = mix16(K_SKY_MID, K_GRID_HI, dglow);
-        float rot = (float)f * 0.045f;
+        float rot = (float)tf * 0.045f;
         for (i = 0; i < 24; i++) {
             float a0 = rot + (float)i * (FM_TWO_PI / 24.0f);
             float a1 = a0 + (FM_TWO_PI / 24.0f) * 0.72f;
@@ -525,16 +612,16 @@ static void draw_splash(void)
         }
     }
     /* Reveal & pulse THE GRID vector logo */
-    if (f >= 22u) {
-        int32_t x_max = (int32_t)((f - 22u) * 6u);
+    if (tf >= 22u) {
+        int32_t x_max = (int32_t)((tf - 22u) * 6u);
         if (x_max > 240) x_max = 240;
-        int pulse = 13 + (int)(3.0f * fm_sinf((float)f * 0.14f));
-        if (f < 48u) pulse = (int)((f - 22u) * 16u / 26u);
+        int pulse = 13 + (int)(3.0f * fm_sinf((float)tf * 0.14f));
+        if (tf < 48u) pulse = (int)((tf - 22u) * 16u / 26u);
         draw_tron_wordmark(x_max, pulse);
     }
     /* Blazing electric cyan horizon laser beam (y = 128) */
     {
-        int32_t span = (int32_t)(f * 6u);
+        int32_t span = (int32_t)(tf * 6u);
         if (span > 120) span = 120;
         cv_rect(120 - span, 125, span * 2, 7, K_CYAN_BLOOM);
         cv_rect(120 - span, 127, span * 2, 3, K_CYAN);
@@ -544,6 +631,11 @@ static void draw_splash(void)
             cv_disc(120 + span, 128, 3, K_CYAN_HOT);
         }
     }
+    /* Subtle fading CRT scanlines during transition into THE GRID */
+    if (tf < 24u) {
+        for (i = 1; i < 136; i += (tf < 12u ? 2 : 4))
+            cv_rect(0, i, 240, 1, K_BG);
+    }
     cv_blit(0, 0);
 
     /* --- BOTTOM HALF (y = 136..239): Unfolding 3D Grid + Twin Racing Light Cycles + Tagline --- */
@@ -552,8 +644,8 @@ static void draw_splash(void)
     for (i = 0; i < 24; i += 2)
         cv_rect(0, i, 240, 2, mix16(K_SKY_HOR, K_BG, (i * 16) / 24));
 
-    if (f > 16u) {
-        int32_t max_y = (int32_t)((f - 16u) * 3u);
+    if (tf > 16u) {
+        int32_t max_y = (int32_t)((tf - 16u) * 3u);
         if (max_y > 103) max_y = 103;
         /* Converging 3D floor grid */
         for (i = -6; i <= 6; i++) {
@@ -562,7 +654,7 @@ static void draw_splash(void)
             cv_line(xt, 0, xt + ((xb - xt) * max_y) / 104, max_y, (i == 0) ? K_GRID_HI : K_GRID);
         }
         /* Scrolling speed lines */
-        float ph = (float)(f % 24u) * (1.0f / 24.0f);
+        float ph = (float)(tf % 24u) * (1.0f / 24.0f);
         for (i = 0; i < 6; i++) {
             float t = ((float)i + ph) * (1.0f / 6.0f);
             int32_t y = (int32_t)(t * t * 98.0f);
@@ -571,8 +663,8 @@ static void draw_splash(void)
         }
     }
     /* Twin Light Cycles streaking across just beneath the horizon from frame 45! */
-    if (f > 45u) {
-        int32_t t = (int32_t)(f - 45u);
+    if (tf > 45u) {
+        int32_t t = (int32_t)(tf - 45u);
         int32_t cx = -10 + (t * 4) % 340;
         int32_t ct = cx - 90;
         if (ct < 0) ct = 0;
@@ -606,18 +698,22 @@ static void draw_splash(void)
         }
     }
     /* Glowing creator signature REX centered on the Grid floor (y = 28..86) */
-    if (f > 48u) {
-        int a = (int)fm_minf((float)(f - 48u) * 0.65f, 16.0f);
-        if (f > 80u) {
-            int p = 14 + (int)(2.0f * fm_sinf((float)f * 0.12f));
+    if (tf > 48u) {
+        int a = (int)fm_minf((float)(tf - 48u) * 0.65f, 16.0f);
+        if (tf > 80u) {
+            int p = 14 + (int)(2.0f * fm_sinf((float)tf * 0.12f));
             if (p < a) a = p;
         }
         draw_rex_sig((240 - REX_SIG_W) / 2, 28, a);
     }
     /* Crisp neon subtitle at bottom edge */
-    if (f > 40u) {
-        int a = (int)fm_minf((float)(f - 40u) * 0.6f, 16.0f);
+    if (tf > 40u) {
+        int a = (int)fm_minf((float)(tf - 40u) * 0.6f, 16.0f);
         text_c(120, 89, &FONT_XS, "LEGACY SYNTHESIS  //  FM-1", mix16(K_BG, K_CYAN, a));
+    }
+    if (tf < 24u) {
+        for (i = 1; i < 104; i += (tf < 12u ? 2 : 4))
+            cv_rect(0, i, 240, 1, K_BG);
     }
     cv_blit(0, 136);
 }
@@ -910,6 +1006,16 @@ static void button(int b)
     }
 }
 
+static void skip_splash(void)
+{
+    if (!ui.splash_done) {
+        ui.splash_done = 1;
+        ui.sig[0] = ui.sig[1] = ui.sig[2] = 0;
+        lcd_fill(0, 0, 240, 240, K_BG);
+        en_boot_fx(0);
+    }
+}
+
 static void midi_in(void)
 {
     uint32_t pkt;
@@ -918,12 +1024,27 @@ static void midi_in(void)
         uint32_t d1 = (pkt >> 16) & 0x7Fu;
         uint32_t d2 = (pkt >> 24) & 0x7Fu;
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu) {
+            if (st == 0xFAu || st == 0xFBu) skip_splash();
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
         } else if ((st & 0xF0u) == 0x90u) {
-            if (d2 > 0u) en_note_on((int)d1, (int)d2);
-            else en_note_off((int)d1);
+            if (d2 > 0u) {
+                skip_splash();
+                en_note_on((int)d1, (int)d2);
+            } else {
+                en_note_off((int)d1);
+            }
         } else if ((st & 0xF0u) == 0x80u) {
             en_note_off((int)d1);
+        } else if ((st & 0xF0u) == 0xB0u) {
+            if (d1 == 64u)
+                en_sustain(d2 >= 64u);
+            else if (d1 == 1u)
+                knob_set(P_MOD, (int)((d2 * 100u + 63u) / 127u));
+            else if (d1 == 74u)
+                knob_set(P_CUTOFF, (int)((d2 * 100u + 63u) / 127u));
+        } else if ((st & 0xF0u) == 0xC0u) {
+            skip_splash();
+            set_scene((int)(d1 % NSCENES));
         }
     }
 }
@@ -936,11 +1057,8 @@ static void input(void)
     ch = btn ^ ui.btn;
     ui.btn = btn;
     /* Any physical button or key skips the boot splash immediately */
-    if (!ui.splash_done && (btn || keys)) {
-        ui.splash_done = 1;
-        ui.sig[0] = ui.sig[1] = ui.sig[2] = 0;
-        lcd_fill(0, 0, 240, 240, K_BG);
-    }
+    if (!ui.splash_done && (btn || keys))
+        skip_splash();
     for (i = 0; i < NB; i++) {
         uint32_t m = 1u << i;
         if (!(ch & m)) continue;
@@ -968,7 +1086,7 @@ static void input(void)
     midi_in();
 
     if ((e = plat_enc(EN_SELECT)) != 0) {
-        if (!ui.splash_done) { ui.splash_done = 1; ui.sig[0] = ui.sig[1] = ui.sig[2] = 0; }
+        skip_splash();
         if (btn >> B_HOME & 1u) {
             turn(EN_SELECT, P_TEMPO, e);
             ui.btn_used |= 1u << B_HOME;
@@ -982,6 +1100,7 @@ static void input(void)
         ui.turn_t = plat_ms();
     }
     if ((e = plat_enc(EN_ALGO)) != 0) {
+        skip_splash();
         if (ui.view == V_SEQ) {
             int sc = (proj.par[P_SCALE] + (e > 0 ? 1 : -1) + EN_NSCALES) % EN_NSCALES;
             knob_set(P_SCALE, sc);
@@ -994,7 +1113,7 @@ static void input(void)
         ui.turn_t = plat_ms();
     }
     if ((e = plat_enc(EN_PRESET)) != 0) {
-        if (!ui.splash_done) { ui.splash_done = 1; ui.sig[0] = ui.sig[1] = ui.sig[2] = 0; }
+        skip_splash();
         set_scene(proj.scene + (e > 0 ? 1 : -1));
         ui.turn_t = plat_ms();
     }
@@ -1008,7 +1127,7 @@ static void input(void)
     }
     for (i = 0; i < 4; i++) {
         if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
-            if (!ui.splash_done) { ui.splash_done = 1; ui.sig[0] = ui.sig[1] = ui.sig[2] = 0; }
+            skip_splash();
             turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
             ui.touched = (int8_t)i;
             ui.touch_until = plat_ms() + 1200u;
@@ -1617,12 +1736,27 @@ static void leds(void)
     uint32_t i, ap = pool_abs();
 
     if (!ui.splash_done) {
-        /* Boot laser sweep across the 27 physical keyboard LEDs! */
-        uint32_t pos = (ui.frame / 2u) % NKEYS;
-        key_hi = (1u << pos);
-        if (pos > 0u) key_mid |= (1u << (pos - 1u));
-        if (pos + 1u < NKEYS) key_mid |= (1u << (pos + 1u));
-        plat_lights(LED_PLAY_GREEN, key_hi, 0, key_dim, 2);
+        if (ui.frame < 22u) {
+            /* CRT horizontal beam expanding outward from center key (13) */
+            int span = (int)((ui.frame * 13u) / 22u);
+            int lo = 13 - span, hi = 13 + span;
+            if (lo < 0) lo = 0;
+            if (hi >= (int)NKEYS) hi = (int)NKEYS - 1;
+            key_hi = (1u << lo) | (1u << hi);
+            for (i = (uint32_t)lo; i <= (uint32_t)hi; i++)
+                key_mid |= 1u << i;
+        } else if (ui.frame < CRT_FRAMES) {
+            /* Brief CRT static sparkle across the 27 keys */
+            key_mid = ui_rand() & ((1u << NKEYS) - 1u);
+            key_hi = ui_rand() & key_mid;
+        } else {
+            /* Boot laser sweep across the 27 physical keyboard LEDs */
+            uint32_t pos = ((ui.frame - CRT_FRAMES) / 2u) % NKEYS;
+            key_hi = (1u << pos);
+            if (pos > 0u) key_mid |= (1u << (pos - 1u));
+            if (pos + 1u < NKEYS) key_mid |= (1u << (pos + 1u));
+        }
+        plat_lights(0, key_hi, 0, key_dim, 2);
         plat_lights_mid(0, key_mid);
         return;
     }
@@ -1649,7 +1783,7 @@ static void leds(void)
             else if (ap >> pc & 1u) key_dim |= 1u << i;
         }
         if (proj.leds == 1)
-            btn_dim |= ((1u << NB) - 1u) & ~btn_hi;
+            btn_dim |= (((1u << NB) - 1u) & ~btn_hi) & ~(1u << B_PLAY);
     }
     plat_lights(btn_hi, key_hi, btn_dim, key_dim, proj.leds ? 2 : 0);
     plat_lights_mid(0, key_mid);
@@ -1669,16 +1803,22 @@ void ui_init(void)
 {
     memset(&ui, 0, sizeof ui);
     ui.touched = -1;
+    ui.last_hp = -2;
     ui.anim_rng = 0x54524F4Eu;
     bike_init(&ui.bike[0], 56, 96, GRID_STEP, 0);
     bike_init(&ui.bike[1], 184, 72, -GRID_STEP, 0);
     lcd_fill(0, 0, 240, 240, K_BG);
-    if (!en_playing)
-        en_play(1);
+    en_speaker_mode(plat_headphones() == 0);
+    en_boot_fx(1);
 }
 
 void ui_frame(void)
 {
+    int hp = plat_headphones();
+    if (hp != ui.last_hp) {
+        ui.last_hp = (int8_t)hp;
+        en_speaker_mode(hp == 0);
+    }
     input();
     if (!ui.splash_done) {
         if (ui.frame >= SPLASH_FRAMES) {

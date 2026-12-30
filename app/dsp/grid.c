@@ -217,7 +217,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------ command queue --- */
-enum { C_SET = 1, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_SCENE, C_NOTEON, C_NOTEOFF, C_CLK };
+enum { C_SET = 1, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_SCENE, C_NOTEON, C_NOTEOFF, C_CLK, C_SUSTAIN, C_SPK, C_BOOTFX };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t qw, qr;
@@ -242,6 +242,9 @@ void en_scene_load(int scene) { post(C_SCENE, (uint32_t)scene, 0); }
 void en_note_on(int midi_note, int vel) { post(C_NOTEON, (uint32_t)midi_note, vel); }
 void en_note_off(int midi_note) { post(C_NOTEOFF, (uint32_t)midi_note, 0); }
 void en_clock(int msg) { post(C_CLK, (uint32_t)msg, 0); }
+void en_sustain(int on) { post(C_SUSTAIN, 0, on ? 1 : 0); }
+void en_speaker_mode(int on) { post(C_SPK, 0, on ? 1 : 0); }
+void en_boot_fx(int on) { post(C_BOOTFX, 0, on ? 1 : 0); }
 
 /* ----------------------------------------------------- telemetry (UI) --- */
 volatile uint8_t en_playing, en_frozen, en_ext;
@@ -395,10 +398,26 @@ static int spk_rr = 0;
 /* Active chord / keyboard state */
 static uint8_t held_notes[8];
 static int held_cnt = 0;
+static uint8_t sustain_on = 0;
 static uint8_t chord_notes[EN_NPAD] = {50, 57, 62, 65};
 static uint8_t chord_root_pc = 2;
 static uint8_t user_override = 0;
 static uint32_t user_idle_steps = 0;
+
+/* Built-in speaker protection (115 Hz HPF + safe volume ceiling when plat_headphones() == 0) */
+static uint8_t spk_mode = 0;
+static float spk_mix = 0.0f;
+static float spk_hp_xl = 0.0f, spk_hp_yl = 0.0f;
+static float spk_hp_xr = 0.0f, spk_hp_yr = 0.0f;
+
+/* 80s CRT TV power-on procedural SFX (~1.15 s at 44.1 kHz) */
+#define BOOT_FX_LEN 50715u
+static uint8_t boot_fx_on = 0;
+static uint8_t boot_fx_stopping = 0;
+static uint32_t boot_fx_s = 0;
+static float boot_fx_fade = 1.0f;
+static float boot_thump_ph = 0.0f, boot_fly_ph = 0.0f, boot_hum_ph = 0.0f;
+static float boot_hp_x = 0.0f, boot_hp_y = 0.0f, boot_lp_y = 0.0f;
 
 /* Clock, slow introspective tide & modulation */
 static float step_len = EN_SR * 60.0f / (96.0f * 4.0f);
@@ -679,7 +698,7 @@ static void trigger_bass(uint8_t midi_note, int retrigger)
     en_bass_cnt++;
 }
 
-static void apply_chord_to_pad(const uint8_t notes[EN_NPAD], uint8_t root_pc, int retrigger, int use_pedal)
+static void apply_chord_to_pad(const uint8_t notes[EN_NPAD], uint8_t root_pc, int retrigger, int use_pedal, int gate_on)
 {
     int i;
     chord_root_pc = root_pc;
@@ -691,19 +710,35 @@ static void apply_chord_to_pad(const uint8_t notes[EN_NPAD], uint8_t root_pc, in
         pad[i].freq_t = m2f((float)notes[i]);
         if (pad[i].freq <= 1.0f)
             pad[i].freq = pad[i].freq_t;
-        pad[i].gate = 1;
         pad[i].held_key = 0;
-        if (retrigger)
-            pad[i].fenv = fm_minf(pad[i].fenv, SCENES[cur_scene].introspective ? 0.45f : 0.22f);
+        if (gate_on) {
+            pad[i].gate = 1;
+            if (retrigger)
+                pad[i].fenv = fm_minf(pad[i].fenv, SCENES[cur_scene].introspective ? 0.45f : 0.22f);
+        } else if (held_cnt == 0 && !sustain_on) {
+            pad[i].gate = 0;
+        }
         en_pad_note[i] = notes[i];
     }
-    if (use_pedal)
-        trigger_bass((uint8_t)(36 + par[P_ROOT]), retrigger);
-    else
-        trigger_bass(notes[0], retrigger);
+    if (gate_on) {
+        if (use_pedal)
+            trigger_bass((uint8_t)(36 + par[P_ROOT]), retrigger);
+        else
+            trigger_bass(notes[0], retrigger);
+    } else {
+        int bn = use_pedal ? (36 + par[P_ROOT]) : (int)notes[0];
+        while (bn > 47) bn -= 12;
+        while (bn < 31) bn += 12;
+        bass.note = (uint8_t)bn;
+        bass.freq_t = m2f((float)bn);
+        if (bass.freq <= 1.0f) bass.freq = bass.freq_t;
+        en_bass_note = bass.note;
+        if (held_cnt == 0 && !sustain_on)
+            bass.gate = 0;
+    }
 }
 
-static void advance_auto_chord(void)
+static void advance_auto_chord(int gate_on)
 {
     uint8_t notes[EN_NPAD];
     uint8_t rpc;
@@ -713,9 +748,9 @@ static void advance_auto_chord(void)
     int base = 48 + par[P_ROOT];
     int pedal = SCENES[cur_scene].pedal_bass && (idx != 6); /* lift pedal on climax chord 6! */
     build_degree_chord(deg, flv, base, notes, &rpc);
-    apply_chord_to_pad(notes, rpc, 1, pedal);
-    /* Drop an ethereal crystal spark on chord changes in spacious scenes */
-    if (SCENES[cur_scene].spark_prob >= 40 && par[P_SHIMMER] > 20)
+    apply_chord_to_pad(notes, rpc, 1, pedal, gate_on);
+    /* Drop an ethereal crystal spark on chord changes only when actively playing */
+    if (gate_on && SCENES[cur_scene].spark_prob >= 40 && par[P_SHIMMER] > 20)
         trigger_spark(notes[3] + 12);
     prog_idx = (prog_idx + 1) & 7;
 }
@@ -745,6 +780,7 @@ static void handle_note_on(int note, int vel)
     int i;
     (void)vel;
     if (note < 24 || note > 108) return;
+    if (boot_fx_on) boot_fx_stopping = 1;
     int found = 0;
     for (i = 0; i < held_cnt; i++)
         if (held_notes[i] == (uint8_t)note) found = 1;
@@ -767,7 +803,7 @@ static void handle_note_on(int note, int vel)
         uint8_t notes[EN_NPAD];
         uint8_t rpc;
         build_degree_chord(best_deg, (best_deg & 1) ? 1 : 2, base_oct, notes, &rpc);
-        apply_chord_to_pad(notes, rpc, 1, 0);
+        apply_chord_to_pad(notes, rpc, 1, 0, 1);
         if (par[P_SHIMMER] > 35)
             trigger_spark(notes[3] + 12);
     } else {
@@ -818,12 +854,12 @@ static void handle_note_off(int note)
         for (i = 0; i < EN_NPAD; i++)
             if (pad[i].held_key == (uint8_t)note) {
                 pad[i].held_key = 0;
-                if (!en_playing && !en_frozen)
+                if (!en_playing && !en_frozen && !sustain_on)
                     pad[i].gate = 0;
             }
-        if (held_cnt == 0 && !en_playing && !en_frozen)
+        if (held_cnt == 0 && !en_playing && !en_frozen && !sustain_on)
             bass.gate = 0;
-    } else if (held_cnt == 0 && !en_playing && !en_frozen) {
+    } else if (held_cnt == 0 && !en_playing && !en_frozen && !sustain_on) {
         for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
         bass.gate = 0;
     }
@@ -854,7 +890,7 @@ static void step_sixteenth(void)
                 }
             } else if (++auto_bar_steps >= chord_len) {
                 auto_bar_steps = 0;
-                advance_auto_chord();
+                advance_auto_chord(1);
             }
         }
     }
@@ -1000,29 +1036,32 @@ static void drain(void)
         case C_PLAY:
             en_playing = (uint8_t)(b ? 1 : 0);
             if (en_playing) {
+                if (boot_fx_on) boot_fx_stopping = 1;
                 pulse_left = 0.0f;
                 clk_ticks = 0;
                 step_cnt = 0;
                 auto_bar_steps = 0;
-                apply_chord_to_pad(chord_notes, chord_root_pc, 0, SCENES[cur_scene].pedal_bass);
-            } else if (!en_frozen && held_cnt == 0) {
+                apply_chord_to_pad(chord_notes, chord_root_pc, 0, SCENES[cur_scene].pedal_bass, 1);
+            } else if (!en_frozen && held_cnt == 0 && !sustain_on) {
                 int i;
                 for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
                 bass.gate = 0;
+                arp.gate = 0;
+            } else {
                 arp.gate = 0;
             }
             break;
         case C_NEXT:
             user_override = 0;
             auto_bar_steps = 0;
-            advance_auto_chord();
+            advance_auto_chord((en_playing || en_frozen) ? 1 : 0);
             break;
         case C_FREEZE:
             en_frozen = (uint8_t)(b ? 1 : 0);
             if (en_frozen) {
                 int i;
                 for (i = 0; i < EN_NPAD; i++) pad[i].gate = 1;
-            } else if (!en_playing && held_cnt == 0) {
+            } else if (!en_playing && held_cnt == 0 && !sustain_on) {
                 int i;
                 for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
                 bass.gate = 0;
@@ -1036,7 +1075,10 @@ static void drain(void)
             prog_idx = 0;
             auto_bar_steps = 0;
             user_override = 0;
-            advance_auto_chord();
+            en_frozen = 0;
+            if (!en_playing)
+                arp.gate = 0;
+            advance_auto_chord(en_playing ? 1 : 0);
             break;
         case C_NOTEON:
             handle_note_on((int)a, b);
@@ -1047,8 +1089,11 @@ static void drain(void)
         case C_PANIC: {
             int i;
             held_cnt = 0;
+            sustain_on = 0;
             en_playing = 0;
             en_frozen = 0;
+            boot_fx_on = 0;
+            boot_fx_stopping = 0;
             for (i = 0; i < EN_NPAD; i++) { pad[i].gate = 0; pad[i].env = 0.0f; }
             for (i = 0; i < NSPK; i++) { spk[i].on = 0; spk[i].env = 0.0f; }
             bass.gate = 0; bass.env = 0.0f;
@@ -1062,9 +1107,40 @@ static void drain(void)
                 if (en_playing) clock_pulse();
             } else if (a == EN_CLK_START || a == EN_CLK_CONTINUE) {
                 en_ext = 1; ext_age = 0; en_playing = 1;
+                if (boot_fx_on) boot_fx_stopping = 1;
                 if (a == EN_CLK_START) { clk_ticks = 0; step_cnt = 0; }
+                apply_chord_to_pad(chord_notes, chord_root_pc, 0, SCENES[cur_scene].pedal_bass, 1);
             } else if (a == EN_CLK_STOP) {
                 en_playing = 0;
+                arp.gate = 0;
+                if (!en_frozen && held_cnt == 0 && !sustain_on) {
+                    int i;
+                    for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
+                    bass.gate = 0;
+                }
+            }
+            break;
+        case C_SUSTAIN:
+            sustain_on = (uint8_t)(b ? 1 : 0);
+            if (!sustain_on && !en_playing && !en_frozen && held_cnt == 0) {
+                int i;
+                for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
+                bass.gate = 0;
+            }
+            break;
+        case C_SPK:
+            spk_mode = (uint8_t)(b ? 1 : 0);
+            break;
+        case C_BOOTFX:
+            if (b) {
+                boot_fx_on = 1;
+                boot_fx_stopping = 0;
+                boot_fx_s = 0;
+                boot_fx_fade = 1.0f;
+                boot_thump_ph = boot_fly_ph = boot_hum_ph = 0.0f;
+                boot_hp_x = boot_hp_y = boot_lp_y = 0.0f;
+            } else if (boot_fx_on) {
+                boot_fx_stopping = 1;
             }
             break;
         }
@@ -1082,6 +1158,14 @@ void en_init(void)
     en_pad_level = en_bass_level = en_arp_glow = en_spark_glow = en_out_peak = 0.0f;
     for (i = 0; i < 12; i++) en_spec[i] = 0.0f;
     held_cnt = 0;
+    sustain_on = 0;
+    spk_mode = 0;
+    spk_mix = 0.0f;
+    spk_hp_xl = spk_hp_yl = spk_hp_xr = spk_hp_yr = 0.0f;
+    boot_fx_on = 0;
+    boot_fx_stopping = 0;
+    boot_fx_s = 0;
+    boot_fx_fade = 1.0f;
     cur_scene = 0;
     prog_idx = 0;
     for (i = 0; i < P_NPARAMS; i++) par[i] = SCENES[0].v[i];
@@ -1117,7 +1201,79 @@ void en_init(void)
     arp.env = arp.fenv = 0.0f;
     arp.lp.ic1eq = arp.lp.ic2eq = 0.0f;
     arp.gate = 0;
-    advance_auto_chord();
+    advance_auto_chord(0);
+}
+
+/* Procedural 80s CRT TV power-on SFX: switch click + degauss thump + subtle flyback whine + static burst */
+static float boot_fx_step(void)
+{
+    if (!boot_fx_on) return 0.0f;
+    if (boot_fx_s >= BOOT_FX_LEN) {
+        boot_fx_on = 0;
+        return 0.0f;
+    }
+    if (boot_fx_stopping) {
+        boot_fx_fade -= 0.0018f; /* ~12 ms click-free fade out */
+        if (boot_fx_fade <= 0.0f) {
+            boot_fx_on = 0;
+            boot_fx_stopping = 0;
+            return 0.0f;
+        }
+    }
+
+    float t = (float)boot_fx_s * (1.0f / EN_SR);
+    float s = 0.0f;
+
+    /* 1. Power switch micro-click + warm degauss coil thump (0.00..0.14 s) */
+    if (t < 0.14f) {
+        float click = (t < 0.0025f) ? ((frand() * 2.0f - 1.0f) * (1.0f - t * 400.0f) * 0.42f) : 0.0f;
+        float tf = 72.0f - t * 240.0f;
+        if (tf < 38.0f) tf = 38.0f;
+        boot_thump_ph += tf * (1.0f / EN_SR);
+        if (boot_thump_ph >= 1.0f) boot_thump_ph -= 1.0f;
+        float tenv = fm_expf(-t * 28.0f);
+        s += click + fm_sin_turns(boot_thump_ph) * tenv * 0.40f;
+    }
+
+    /* 2. Classic 80s CRT flyback high-voltage warm-up whine (0.04..0.92 s, gentle & authentic) */
+    if (t >= 0.04f && t < 0.92f) {
+        float u = (t - 0.04f) * (1.0f / 0.88f);
+        float fly_hz = 5200.0f + 4600.0f * (1.0f - fm_expf(-u * 4.2f));
+        boot_fly_ph += fly_hz * (1.0f / EN_SR);
+        if (boot_fly_ph >= 1.0f) boot_fly_ph -= 1.0f;
+        float att = fm_clampf((t - 0.04f) * 14.0f, 0.0f, 1.0f);
+        float rel = fm_clampf((0.92f - t) * 2.4f, 0.0f, 1.0f);
+        s += fm_sin_turns(boot_fly_ph) * att * rel * rel * 0.052f;
+    }
+
+    /* 3. Band-limited CRT static snow burst + crisp electric crackle (0.16..0.82 s) */
+    if (t >= 0.16f && t < 0.82f) {
+        float wn = frand() * 2.0f - 1.0f;
+        /* Crisp 1-pole HP (~1.2 kHz) + LP (~4.8 kHz) for authentic TV static hiss */
+        float hp = wn - boot_hp_x + 0.84f * boot_hp_y;
+        boot_hp_x = wn;
+        boot_hp_y = fm_flush(hp);
+        boot_lp_y += 0.45f * (hp - boot_lp_y);
+        boot_lp_y = fm_flush(boot_lp_y);
+
+        float att = fm_clampf((t - 0.16f) * 9.5f, 0.0f, 1.0f);
+        float rel = fm_clampf((0.82f - t) * 3.0f, 0.0f, 1.0f);
+        float crackle = (frand() > 0.9965f) ? ((frand() * 2.0f - 1.0f) * 0.55f) : 0.0f;
+        s += (boot_lp_y * 0.34f + crackle) * att * rel * rel;
+    }
+
+    /* 4. Subtle warm phosphor hum tail resolving cleanly to silence (0.45..1.15 s) */
+    if (t >= 0.45f) {
+        boot_hum_ph += 110.0f * (1.0f / EN_SR);
+        if (boot_hum_ph >= 1.0f) boot_hum_ph -= 1.0f;
+        float att = fm_clampf((t - 0.45f) * 5.0f, 0.0f, 1.0f);
+        float rel = fm_clampf((1.15f - t) * 2.2f, 0.0f, 1.0f);
+        float h = fm_sin_turns(boot_hum_ph) * 0.65f + fm_sin_turns(boot_hum_ph * 2.0f) * 0.35f;
+        s += h * att * rel * rel * 0.09f;
+    }
+
+    boot_fx_s++;
+    return s * boot_fx_fade;
 }
 
 /* ------------------------------------------------------ audio render --- */
@@ -1382,6 +1538,10 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     float rev_mix = sm_rev * 1.30f;
     float peak = 0.0f;
 
+    /* Smoothly crossfade built-in speaker protection (volume ceiling + 115 Hz HPF) */
+    spk_mix += ((spk_mode ? 1.0f : 0.0f) - spk_mix) * 0.06f;
+    float out_g = gain * (0.68f - 0.32f * spk_mix);
+
     for (j = 0; j < n; j++) {
         float cl_in = padl[j];
         float cr_in = padr[j];
@@ -1439,10 +1599,21 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         rwl = rmid + rside;
         rwr = rmid - rside;
 
-        float fl = (sl + dl_out * dly_mix + rwl * rev_mix) * 0.48f * gain;
-        float fr = (sr + dr_out * dly_mix + rwr * rev_mix) * 0.48f * gain;
-        fl = fm_tanhf(fl);
-        fr = fm_tanhf(fr);
+        /* Clean gain staging: mix + soft-clip BEFORE MASTER volume so MASTER stays distortion-free */
+        float bfx = boot_fx_step();
+        float ml = fm_tanhf((sl + dl_out * dly_mix + rwl * rev_mix) * 0.36f + bfx);
+        float mr = fm_tanhf((sr + dr_out * dly_mix + rwr * rev_mix) * 0.36f + bfx);
+
+        /* Gentle ~115 Hz high-pass crossfaded in ONLY on the built-in speaker (protects speaker cone) */
+        float hpl = ml - spk_hp_xl + 0.9837f * spk_hp_yl;
+        spk_hp_xl = ml; spk_hp_yl = fm_flush(hpl);
+        float hpr = mr - spk_hp_xr + 0.9837f * spk_hp_yr;
+        spk_hp_xr = mr; spk_hp_yr = fm_flush(hpr);
+        ml = ml + (hpl - ml) * spk_mix;
+        mr = mr + (hpr - mr) * spk_mix;
+
+        float fl = fm_clampf(ml * out_g, -0.92f, 0.92f);
+        float fr = fm_clampf(mr * out_g, -0.92f, 0.92f);
         float a = fm_maxf(fm_fabsf(fl), fm_fabsf(fr));
         if (a > peak) peak = a;
 
@@ -1474,7 +1645,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
 
 void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
 {
-    const float gain = (float)gain_q12 * (1.0f / 4096.0f) * 2.0f;
+    const float gain = (float)gain_q12 * (1.0f / 4096.0f);
     drain();
     if (en_ext && ++ext_age > 120u)
         en_ext = 0;
