@@ -1185,9 +1185,10 @@ Get-FileHash -Algorithm SHA256 .\\THE-GRID-VST-*-windows.zip</pre>
 
   /* Hydrate download cards with latest GitHub Release containing THE-GRID-VST-* assets */
   const API_BASE = 'https://api.github.com/repos/__REPO_SLUG__/releases';
-  const fmtMB = (b) => (b / (1024 * 1024)).toFixed(2) + ' MB';
+  const fmtSize = (b) => b >= 1024 * 1024 ? (b / (1024 * 1024)).toFixed(2) + ' MB'
+    : b >= 1024 ? (b / 1024).toFixed(1) + ' KB' : b + ' B';
 
-  function applyRelease(rel) {
+  function applyRelease(rel, pendingTag) {
     if (!rel || !Array.isArray(rel.assets)) return false;
     const find = (re) => rel.assets.find(a => re.test(a.name));
     const win  = find(/^THE-GRID-VST-.*-windows\\.zip$/i);
@@ -1202,14 +1203,21 @@ Get-FileHash -Algorithm SHA256 .\\THE-GRID-VST-*-windows.zip</pre>
 
     const status = document.getElementById('release-status');
     if (status) {
-      status.innerHTML = 'Mostrando descargas directas del release <strong>' + tag +
-        '</strong> · <a href="' + rel.html_url + '" style="color:var(--clu-hot)">Ver notas de la versión →</a>';
+      if (pendingTag && pendingTag !== tag) {
+        status.innerHTML = 'Mostrando descargas de <strong>' + tag +
+          '</strong> (los paquetes VST de <strong>' + pendingTag +
+          '</strong> están compilándose en GitHub Actions) · <a href="' + rel.html_url +
+          '" style="color:var(--clu-hot)">Ver release →</a>';
+      } else {
+        status.innerHTML = 'Mostrando descargas directas del release <strong>' + tag +
+          '</strong> · <a href="' + rel.html_url + '" style="color:var(--clu-hot)">Ver notas de la versión →</a>';
+      }
     }
     const setCard = (id, metaId, asset) => {
       const a = document.getElementById(id);
       const m = document.getElementById(metaId);
       if (a && asset) a.href = asset.browser_download_url;
-      if (m && asset) m.textContent = asset.name + ' · ' + fmtMB(asset.size);
+      if (m && asset) m.textContent = asset.name + ' · ' + fmtSize(asset.size);
     };
     setCard('dl-windows', 'meta-windows', win);
     setCard('dl-macos',   'meta-macos',   mac);
@@ -1227,12 +1235,13 @@ Get-FileHash -Algorithm SHA256 .\\THE-GRID-VST-*-windows.zip</pre>
   fetch(API_BASE + '/latest')
     .then(r => r.ok ? r.json() : null)
     .then(rel => {
-      if (applyRelease(rel)) return;
+      if (applyRelease(rel, null)) return;
+      const latestTag = (rel && rel.tag_name) ? rel.tag_name : null;
       return fetch(API_BASE + '?per_page=8')
         .then(r => r.ok ? r.json() : [])
         .then(list => {
           for (const item of (Array.isArray(list) ? list : [])) {
-            if (!item.draft && applyRelease(item)) return;
+            if (!item.draft && applyRelease(item, latestTag)) return;
           }
           const st = document.getElementById('release-status');
           if (st) {
