@@ -8,6 +8,7 @@ ble = false                    # pure synth DSP & space, no radio overhead
 usb_audio_in = true            # recordable over USB audio
 usb_audio_out = false
 headphones = true              # detect headphones vs built-in speaker
+emu = ["midi"]                 # Web MIDI In/Out in the browser emulator (FM-1 or any MIDI controller)
 words = "words.tsv"
 include = ["dsp"]
 o2 = ["dsp/grid.c"]            # DSP engine compiled at -O2

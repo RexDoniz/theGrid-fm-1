@@ -265,7 +265,7 @@ footer a { color: var(--cyan); }
   <nav class="ways" aria-label="Acciones de THE GRID">
     <a class="primary" href="emu/">
       <strong>Probar en el navegador (Emulador en vivo)</strong>
-      <span>Ejecuta el mismo código C del FM-1 compilado a WebAssembly con audio en tiempo real, pantalla Light Cycles y controles interactivos. No necesitas hardware.</span>
+      <span>Ejecuta el mismo código C del FM-1 compilado a WebAssembly con audio en tiempo real, pantalla Light Cycles y soporte Web MIDI (pulsa <em>MIDI ports</em> para tocarlo con tu FM-1 o cualquier teclado MIDI USB).</span>
     </a>
     __RELEASE_LINKS__
     <a href="__REPO__">
