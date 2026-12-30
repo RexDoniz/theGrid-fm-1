@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Standalone CLI verification test for THE GRID plugin DSP bridge + resampler. */
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+#include "GridEngineBridge.hpp"
+#include "Resampler.hpp"
+
+static bool checkRender(GridResampler& rs, int blocks, uint32_t blockSize, float& outPeak)
+{
+    std::vector<float> bufL(blockSize), bufR(blockSize);
+    float peak = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        rs.process(bufL.data(), bufR.data(), blockSize, 3482u); /* ~85% Master */
+        for (uint32_t i = 0; i < blockSize; ++i) {
+            if (!std::isfinite(bufL[i]) || !std::isfinite(bufR[i])) {
+                std::fprintf(stderr, "FAIL: non-finite sample at block %d idx %u\n", b, i);
+                return false;
+            }
+            const float a = std::max(std::fabs(bufL[i]), std::fabs(bufR[i]));
+            if (a > peak) peak = a;
+        }
+    }
+    outPeak = peak;
+    return true;
+}
+
+int main()
+{
+    const int kRates[] = { 44100, 48000, 88200, 96000 };
+    int ownerTag = 1;
+    if (!GridBridge::tryAcquire(&ownerTag)) {
+        std::fprintf(stderr, "FAIL: could not acquire DSP engine\n");
+        return 1;
+    }
+
+    /* 1. Parameter metadata check */
+    for (int p = 0; p < P_NPARAMS; ++p) {
+        const en_param_t* info = en_param_info(p);
+        if (!info || !info->name || info->lo > info->hi || info->def < info->lo || info->def > info->hi) {
+            std::fprintf(stderr, "FAIL: invalid param metadata for index %d\n", p);
+            return 1;
+        }
+    }
+    std::printf("ok  params metadata (%d P_* params)\n", P_NPARAMS);
+
+    /* 2. All 8 scenes across 44.1 / 48 / 88.2 / 96 kHz */
+    en_init();
+    en_speaker_mode(0);
+    GridResampler rs;
+
+    for (int sr : kRates) {
+        rs.reset(static_cast<double>(sr));
+        for (int sc = 0; sc < EN_NSCENES; ++sc) {
+            int16_t par[P_NPARAMS];
+            uint16_t pool = 0;
+            en_scene(sc, par, &pool);
+            for (int p = 0; p < P_NPARAMS; ++p) en_set(p, par[p]);
+            en_pool(pool);
+            en_scene_load(sc);
+            en_play(1);
+
+            float peak = 0.0f;
+            const int blocks = (sr > 60000) ? 140 : 90;
+            if (!checkRender(rs, blocks, 256u, peak) || peak < 0.03f || peak > 0.95f) {
+                std::fprintf(stderr, "FAIL: sr=%d scene=%d (%s) peak=%.4f\n",
+                             sr, sc, en_scene_name(sc), peak);
+                return 1;
+            }
+        }
+        std::printf("ok  sample rate %5d Hz (all %d scenes, passthrough=%d)\n",
+                    sr, EN_NSCENES, rs.isPassthrough() ? 1 : 0);
+    }
+
+    /* 3. MIDI Note On/Off (POLY & CHORD), Freeze, Next Chord, Panic & MIDI Out drain */
+    rs.reset(48000.0);
+    en_play(0);
+    en_set(P_CHORDMODE, 0);
+    en_note_on(60, 110);
+    float peak = 0.0f;
+    if (!checkRender(rs, 40, 256u, peak) || peak < 0.02f) {
+        std::fprintf(stderr, "FAIL: POLY note_on peak=%.4f\n", peak);
+        return 1;
+    }
+    en_note_off(60);
+
+    en_set(P_CHORDMODE, 1);
+    en_note_on(62, 110);
+    if (!checkRender(rs, 40, 256u, peak) || peak < 0.02f) {
+        std::fprintf(stderr, "FAIL: CHORD note_on peak=%.4f\n", peak);
+        return 1;
+    }
+    en_freeze(1);
+    en_next();
+    if (!checkRender(rs, 20, 256u, peak) || !en_frozen) {
+        std::fprintf(stderr, "FAIL: freeze did not engage\n");
+        return 1;
+    }
+    en_note_off(62);
+    en_panic();
+    if (!checkRender(rs, 10, 256u, peak) || en_frozen || en_playing) {
+        std::fprintf(stderr, "FAIL: panic did not clear state\n");
+        return 1;
+    }
+    GridBridge::MidiPacket pkt;
+    while (GridBridge::popMidiOut(pkt)) {}
+    GridBridge::release(&ownerTag);
+
+    std::printf("ok  MIDI/POLY/CHORD/FREEZE/NEXT/PANIC checks passed\n");
+    return 0;
+}

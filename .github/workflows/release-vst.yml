@@ -1,0 +1,370 @@
+# SPDX-License-Identifier: MPL-2.0
+# Builds THE GRID VST3, CLAP & Standalone binaries across Windows x64, macOS Universal,
+# and Linux x64 from the shared app/dsp/grid.c engine, generates SHA-256 checksums,
+# and attaches the archives to the matching GitHub Release.
+name: Build and release THE GRID VST
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional existing/new release tag to upload VST packages to (e.g. v0.2.0)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tron-vst-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    fail-fast: false
+    strategy:
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: macos
+            os: macos-latest
+          - platform: linux
+            os: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Resolve version label
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "ver=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+            echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+          else
+            VER="$(grep -oE 'GRID_PLUGIN_VER_STR\s+"[^"]+"' plugin/src/DistrhoPluginInfo.h | grep -oE '"[^"]+"' | tr -d '"')"
+            echo "tag=v${VER}-dev" >> "$GITHUB_OUTPUT"
+            echo "ver=${VER}-dev" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache DPF source
+        id: dpf-cache
+        uses: actions/cache@v4
+        with:
+          path: plugin/build/_deps/dpf-src
+          key: dpf-${{ hashFiles('plugin/cmake/FetchDPF.cmake') }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup MSVC x64 (Windows)
+        if: matrix.platform == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Ninja (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: python -m pip install --quiet ninja
+
+      - name: Install system dependencies (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            cmake ninja-build pkg-config \
+            libgl1-mesa-dev libx11-dev libxrandr-dev libxcursor-dev libxext-dev \
+            libasound2-dev libpulse-dev
+
+      - name: Verify DSP <-> Plugin synchronization
+        shell: bash
+        run: python3 plugin/scripts/verify_dsp_sync.py
+
+      - name: Configure and build plugin (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $DpfArg = ""
+          $DpfLocal = Join-Path $PWD "plugin\build\_deps\dpf-src"
+          if (Test-Path (Join-Path $DpfLocal "CMakeLists.txt")) {
+            $DpfArg = "-DFETCHCONTENT_SOURCE_DIR_DPF=$DpfLocal"
+          }
+          cmake -S plugin -B plugin/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl $DpfArg
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build plugin/build --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify plugin binaries and package (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & ".\plugin\build\plugin_dsp_verify.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "
+          import ctypes, pathlib
+          c = ctypes.WinDLL(str(pathlib.Path('plugin/build/bin/THE-GRID.clap').resolve()))
+          assert hasattr(c, 'clap_entry'), 'missing clap_entry'
+          v = ctypes.WinDLL(str(pathlib.Path('plugin/build/bin/THE-GRID.vst3/Contents/x86_64-win/THE-GRID.vst3').resolve()))
+          assert hasattr(v, 'GetPluginFactory'), 'missing GetPluginFactory'
+          print('ok  CLAP & VST3 Windows exports verified')
+          "
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $Ver = "${{ steps.ver.outputs.ver }}"
+          $Tag = "${{ steps.ver.outputs.tag }}"
+          $Stage = "dist/THE-GRID-VST-${Tag}-windows"
+          New-Item -ItemType Directory -Force -Path $Stage | Out-Null
+          Copy-Item -Recurse -Force "plugin/build/bin/THE-GRID.vst3" "$Stage/THE-GRID.vst3"
+          Copy-Item -Force "plugin/build/bin/THE-GRID.clap" "$Stage/THE-GRID.clap"
+          Copy-Item -Force "plugin/build/bin/THE-GRID.exe"  "$Stage/THE-GRID.exe"
+          @"
+          THE GRID ${Tag} - TRON: Legacy Cinematic Synthesizer (Windows x64)
+          By REX  |  https://rexdoniz.github.io/theGrid-fm-1/vst/
+
+          Installation:
+            - VST3:       Copy THE-GRID.vst3 to C:\Program Files\Common Files\VST3\
+            - CLAP:       Copy THE-GRID.clap to C:\Program Files\Common Files\CLAP\
+            - Standalone: Run THE-GRID.exe directly
+          License: MPL-2.0
+          "@ | Set-Content -Path "$Stage/README-INSTALL.txt" -Encoding UTF8
+          Compress-Archive -Path "$Stage/*" -DestinationPath "dist/THE-GRID-VST-${Tag}-windows.zip" -CompressionLevel Optimal
+
+      - name: Configure and build plugin (macOS Universal)
+        if: matrix.platform == 'macos'
+        run: |
+          set -euo pipefail
+          DPF_ARG=""
+          if [ -f "plugin/build/_deps/dpf-src/CMakeLists.txt" ]; then
+            DPF_ARG="-DFETCHCONTENT_SOURCE_DIR_DPF=${PWD}/plugin/build/_deps/dpf-src"
+          fi
+          cmake -S plugin -B plugin/build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            ${DPF_ARG}
+          cmake --build plugin/build --parallel
+
+      - name: Verify, bundle, ad-hoc sign, and package (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          set -euo pipefail
+          ./plugin/build/plugin_dsp_verify
+          TAG="${{ steps.ver.outputs.tag }}"
+          VER="${{ steps.ver.outputs.ver }}"
+          PLIST_VER="$(echo "${VER}" | sed -E 's/-.*$//')"
+          STAGE="dist/THE-GRID-VST-${TAG}-macos"
+          mkdir -p "${STAGE}"
+          cp -R plugin/build/bin/THE-GRID.vst3 "${STAGE}/THE-GRID.vst3"
+          cp -R plugin/build/bin/THE-GRID.clap "${STAGE}/THE-GRID.clap"
+
+          # Wrap standalone executable into a proper macOS .app bundle
+          APP="${STAGE}/THE GRID.app"
+          mkdir -p "${APP}/Contents/MacOS"
+          cp plugin/build/bin/THE-GRID "${APP}/Contents/MacOS/THE-GRID"
+          chmod +x "${APP}/Contents/MacOS/THE-GRID"
+          cat > "${APP}/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>THE GRID</string>
+            <key>CFBundleDisplayName</key><string>THE GRID</string>
+            <key>CFBundleIdentifier</key><string>com.rexdoniz.thegrid.standalone</string>
+            <key>CFBundleVersion</key><string>${PLIST_VER}</string>
+            <key>CFBundleShortVersionString</key><string>${PLIST_VER}</string>
+            <key>CFBundleExecutable</key><string>THE-GRID</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>NSHighResolutionCapable</key><true/>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+          </dict>
+          </plist>
+          EOF
+
+          # Ad-hoc sign all bundles for Apple Silicon execution
+          codesign --force --deep --sign - "${STAGE}/THE-GRID.vst3"
+          codesign --force --deep --sign - "${STAGE}/THE-GRID.clap"
+          codesign --force --deep --sign - "${APP}"
+          lipo -info "${APP}/Contents/MacOS/THE-GRID"
+          lipo -info "${STAGE}/THE-GRID.vst3/Contents/MacOS/THE-GRID"
+          lipo -info "${STAGE}/THE-GRID.clap/Contents/MacOS/THE-GRID"
+
+          cat > "${STAGE}/README-INSTALL.txt" <<EOF
+          THE GRID ${TAG} - TRON: Legacy Cinematic Synthesizer (macOS Universal arm64 + x86_64)
+          By REX  |  https://rexdoniz.github.io/theGrid-fm-1/vst/
+
+          Installation:
+            - VST3:       Copy THE-GRID.vst3 to ~/Library/Audio/Plug-Ins/VST3/
+            - CLAP:       Copy THE-GRID.clap to ~/Library/Audio/Plug-Ins/CLAP/
+            - Standalone: Copy "THE GRID.app" to /Applications/
+
+          If macOS Gatekeeper warns on first launch (ad-hoc signed build), run:
+            xattr -cr ~/Library/Audio/Plug-Ins/VST3/THE-GRID.vst3
+            xattr -cr ~/Library/Audio/Plug-Ins/CLAP/THE-GRID.clap
+            xattr -cr "/Applications/THE GRID.app"
+          License: MPL-2.0
+          EOF
+          ditto -c -k --sequesterRsrc --keepParent "${STAGE}" "dist/THE-GRID-VST-${TAG}-macos.zip"
+
+      - name: Configure and build plugin (Linux x64)
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          DPF_ARG=""
+          if [ -f "plugin/build/_deps/dpf-src/CMakeLists.txt" ]; then
+            DPF_ARG="-DFETCHCONTENT_SOURCE_DIR_DPF=${PWD}/plugin/build/_deps/dpf-src"
+          fi
+          cmake -S plugin -B plugin/build -G Ninja -DCMAKE_BUILD_TYPE=Release ${DPF_ARG}
+          cmake --build plugin/build --parallel
+
+      - name: Verify and package (Linux x64)
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          ./plugin/build/plugin_dsp_verify
+          TAG="${{ steps.ver.outputs.tag }}"
+          STAGE="dist/THE-GRID-VST-${TAG}-linux"
+          mkdir -p "${STAGE}"
+          cp -R plugin/build/bin/THE-GRID.vst3 "${STAGE}/THE-GRID.vst3"
+          cp plugin/build/bin/THE-GRID.clap "${STAGE}/THE-GRID.clap"
+          cp plugin/build/bin/THE-GRID "${STAGE}/THE-GRID"
+          chmod +x "${STAGE}/THE-GRID"
+          cat > "${STAGE}/README-INSTALL.txt" <<EOF
+          THE GRID ${TAG} - TRON: Legacy Cinematic Synthesizer (Linux x86_64)
+          By REX  |  https://rexdoniz.github.io/theGrid-fm-1/vst/
+
+          Installation:
+            - VST3:       Copy THE-GRID.vst3 to ~/.vst3/
+            - CLAP:       Copy THE-GRID.clap to ~/.clap/
+            - Standalone: Run ./THE-GRID directly (ALSA / PulseAudio / JACK)
+          License: MPL-2.0
+          EOF
+          (cd dist && zip -r "THE-GRID-VST-${TAG}-linux.zip" "THE-GRID-VST-${TAG}-linux")
+
+      - name: Upload platform package
+        uses: actions/upload-artifact@v4
+        with:
+          name: vst-${{ matrix.platform }}
+          path: dist/THE-GRID-VST-*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish VST artifacts to GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate THE-GRID-VST-SHA256SUMS.txt
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          ls -lh THE-GRID-VST-*.zip
+          sha256sum THE-GRID-VST-*.zip > THE-GRID-VST-SHA256SUMS.txt
+          cat THE-GRID-VST-SHA256SUMS.txt
+
+      - name: Upload combined VST release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vst-release-assets
+          path: |
+            dist/THE-GRID-VST-*.zip
+            dist/THE-GRID-VST-SHA256SUMS.txt
+
+      - name: Attach packages and update GitHub Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TARGET_TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TARGET_TAG="${{ inputs.release_tag }}"
+          else
+            echo "Manual run without release_tag: skipping GitHub Release upload."
+            exit 0
+          fi
+
+          # Wait briefly in case release.yml's prepare job is creating the release for this tag
+          exists=0
+          for i in $(seq 1 18); do
+            if gh release view "${TARGET_TAG}" >/dev/null 2>&1; then
+              exists=1
+              break
+            fi
+            sleep 5
+          done
+
+          if [[ "${exists}" -eq 0 ]]; then
+            FLAGS=()
+            if [[ "${TARGET_TAG}" == *-* ]]; then FLAGS=(--prerelease --latest=false); fi
+            gh release create "${TARGET_TAG}" --title "THE GRID ${TARGET_TAG#v}" \
+              --notes "Release de THE GRID ${TARGET_TAG}." "${FLAGS[@]}"
+          fi
+
+          gh release upload "${TARGET_TAG}" \
+            dist/THE-GRID-VST-*.zip \
+            dist/THE-GRID-VST-SHA256SUMS.txt \
+            --clobber
+
+          # Update release notes idempotently, separating Firmware FM-1 and VST3/CLAP/Standalone
+          python3 - "${TARGET_TAG}" <<'PY'
+          import json, os, re, subprocess, sys
+          tag = sys.argv[1]
+          ver = tag.lstrip("v")
+          raw = subprocess.check_output(
+              ["gh", "release", "view", tag, "--json", "body", "--jq", ".body"],
+              text=True,
+          )
+          section = f"""<!-- VST-NOTES-START -->
+          ---
+
+          ## Plugin DAW: THE GRID VST3 / CLAP / Standalone ({tag})
+
+          Página dedicada e instrucciones completas: **https://rexdoniz.github.io/theGrid-fm-1/vst/**
+
+          | Plataforma | Paquete | Contenido |
+          |---|---|---|
+          | **Windows (x64)** | `THE-GRID-VST-{tag}-windows.zip` | `.vst3` · `.clap` · `THE-GRID.exe` |
+          | **macOS (Universal arm64 + x64)** | `THE-GRID-VST-{tag}-macos.zip` | `.vst3` · `.clap` · `THE GRID.app` |
+          | **Linux (x64)** | `THE-GRID-VST-{tag}-linux.zip` | `.vst3` · `.clap` · `THE-GRID` |
+          | **Checksums** | `THE-GRID-VST-SHA256SUMS.txt` | Verificación SHA-256 de los 3 paquetes |
+
+          - **Carpetas VST3 / CLAP:**
+            - Windows: `C:\\Program Files\\Common Files\\VST3\\` y `CLAP\\`
+            - macOS: `~/Library/Audio/Plug-Ins/VST3/` y `CLAP/` *(si Gatekeeper avisa: `xattr -cr <ruta>`)*
+            - Linux: `~/.vst3/` y `~/.clap/`
+          - Mismo motor DSP `app/dsp/grid.c` a 44.1 kHz con resampling cúbico interno (`44.1 / 48 / 88.2 / 96 kHz`), 26 parámetros automatizables, 8 escenas TRON, MIDI Poly/Smart Chord, `FREEZE`, `NEXT CHORD` y sync opcional al BPM/transporte del DAW.
+          <!-- VST-NOTES-END -->"""
+          pat = re.compile(r"<!-- VST-NOTES-START -->.*?<!-- VST-NOTES-END -->", re.S)
+          if pat.search(raw):
+              updated = pat.sub(section, raw)
+          else:
+              updated = raw.rstrip() + "\n\n" + section + "\n"
+          with open("/tmp/release-body.md", "w", encoding="utf-8") as f:
+              f.write(updated)
+          subprocess.check_call(["gh", "release", "edit", tag, "--notes-file", "/tmp/release-body.md"])
+          PY

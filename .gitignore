@@ -3,5 +3,8 @@ build/
 __pycache__/
 *.o
 .serena/
+.agent/
 .agents/
 docs/superpowers/
+plugin/build/
+plugin/dist/
