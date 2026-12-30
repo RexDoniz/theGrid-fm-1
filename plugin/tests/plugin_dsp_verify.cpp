@@ -152,6 +152,35 @@ int main()
         std::printf("ok  long-run 48 kHz stability (mean=%.4f p2p=%.3f)\n", mean, p2p);
     }
 
+    /* 5. Shared MIDI CC map verification */
+    {
+        int mapped = 0;
+        for (int p = 0; p < P_NPARAMS; ++p) {
+            const int cc = en_param_cc(p);
+            if (p == P_MIDI) {
+                if (cc != -1) {
+                    std::fprintf(stderr, "FAIL: P_MIDI must be -1\n");
+                    return 1;
+                }
+                continue;
+            }
+            if (cc < 0 || cc > 127 || en_cc_to_param(cc) != p) {
+                std::fprintf(stderr, "FAIL: invalid CC mapping for param %d (cc=%d)\n", p, cc);
+                return 1;
+            }
+            const en_param_t* info = en_param_info(p);
+            for (int v = info->lo; v <= info->hi; ++v) {
+                const int cval = en_param_to_cc(p, v);
+                if (en_param_from_cc(p, cval) != v) {
+                    std::fprintf(stderr, "FAIL: CC round-trip p=%d v=%d cval=%d\n", p, v, cval);
+                    return 1;
+                }
+            }
+            ++mapped;
+        }
+        std::printf("ok  MIDI CC map (%d params lossless)\n", mapped);
+    }
+
     GridBridge::MidiPacket pkt;
     while (GridBridge::popMidiOut(pkt)) {}
     GridBridge::release(&ownerTag);

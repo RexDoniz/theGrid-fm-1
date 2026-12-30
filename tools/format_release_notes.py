@@ -54,16 +54,16 @@ def extract_changelog_section(changelog_path: Path | str, version: str) -> str |
 
 
 def find_previous_tag(tag: str) -> str | None:
-    """Return the immediate preceding `v0.*` tag strictly older than `tag`, or None."""
+    """Return the immediate preceding SemVer `v0.Y.Z` tag strictly older than `tag`, or None."""
     try:
         out = subprocess.check_output(
-            ["git", "tag", "--list", "v0.*", "--sort=-v:refname"],
+            ["git", "tag", "--list", "v0.*.*", "--sort=-v:refname"],
             text=True,
             stderr=subprocess.DEVNULL,
         )
     except Exception:
         return None
-    tags = [t.strip() for t in out.splitlines() if t.strip()]
+    tags = [t.strip() for t in out.splitlines() if re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9]+)?", t.strip())]
     if tag in tags:
         idx = tags.index(tag)
         if idx + 1 < len(tags):

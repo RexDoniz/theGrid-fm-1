@@ -99,6 +99,18 @@ void en_clock(int msg);
 void en_render(int32_t *out_lr, uint32_t n, uint32_t gain_q12);
 void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2);
 
+/* Shared MIDI CC map (FM-1 hardware <-> Web Emulator <-> VST3/CLAP/Standalone) */
+enum {
+    EN_CC_PLAY   = 102, /* >=64 play, <64 standby */
+    EN_CC_FREEZE = 103, /* >=64 freeze on, <64 off */
+    EN_CC_NEXT   = 104, /* >=64 trigger next chord */
+    EN_CC_VIEW   = 105  /* 0..6 UI page mirror (FM-1 <-> Web Emulator) */
+};
+int en_param_cc(int param);
+int en_cc_to_param(int cc);
+int en_param_to_cc(int param, int value);
+int en_param_from_cc(int param, int cc_val);
+
 /* Scene recipes */
 const char *en_scene_name(int i);
 void en_scene(int i, int16_t *par, uint16_t *pool);

@@ -46,7 +46,7 @@ Ocho escenas con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phryg
 | **SEL · PRESETS · ALGORITHM** | Alternar `POLY`/`CHORD` · elegir escena (01–08) · patrón de arpegio (en `SEQ`: escala) |
 | **SELECT** | Cambiar de página (manteniendo **HOME**: BPM `55–150`) |
 | **SAVE** | Guardar las 8 escenas en flash (mantener **1.5 s**: restablecer escena actual) |
-| **MIDI In (USB / Web)** | Notas, reloj MIDI, `Program Change` (escenas), `CC 64` (Sustain), `CC 1` (Mod), `CC 74` (Cutoff) |
+| **MIDI In / Out (USB / Web)** | Teclas (Canal 1), arpegiador (Canal 16), reloj MIDI, `Program Change` (escenas), `CC 64` (Sustain), **25 parámetros `P_*` por MIDI CC** (`GLO → MIDI = ON`), `PLAY` (`CC 102`), `FREEZE` (`CC 103`), `NEXT` (`CC 104`) y página (`CC 105`) |
 
 | Botón | Página | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
 |---|---|---|---|---|---|

@@ -74,7 +74,8 @@ bool popMidiOut(MidiPacket& out)
 }
 
 void publishTelemetry(uint8_t activeScene, uint8_t chordMode, uint8_t rootPc, uint8_t scaleIdx,
-                      uint8_t hostSync, int16_t tempo, bool hasMulti)
+                      uint8_t hostSync, int16_t tempo, bool hasMulti,
+                      const int16_t* par, uint8_t playParam, uint8_t freezeParam, uint32_t paramRev)
 {
     const uint32_t s = gSeq.load(std::memory_order_relaxed);
     gSeq.store(s + 1u, std::memory_order_release);
@@ -119,6 +120,11 @@ void publishTelemetry(uint8_t activeScene, uint8_t chordMode, uint8_t rootPc, ui
     gSnap.hasOwner          = (gOwner.load(std::memory_order_relaxed) != nullptr) ? 1u : 0u;
     gSnap.multipleInstances = hasMulti ? 1u : 0u;
     gSnap.uiClaimPending    = gClaimRequest.load(std::memory_order_relaxed) ? 1u : 0u;
+    if (par)
+        std::memcpy(gSnap.par, par, sizeof(gSnap.par));
+    gSnap.playParam   = playParam;
+    gSnap.freezeParam = freezeParam;
+    gSnap.paramRev    = paramRev;
 
     gSeq.store(s + 2u, std::memory_order_release);
 }

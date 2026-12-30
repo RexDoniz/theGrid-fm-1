@@ -6,6 +6,10 @@ Las guías permanentes de instalación están en:
 - **Firmware FM-1:** <https://rexdoniz.github.io/theGrid-fm-1/#instalar-fm1> · [Instalador web](https://rexdoniz.github.io/theGrid-fm-1/install/)
 - **Plugin DAW (VST3 / CLAP / Standalone):** <https://rexdoniz.github.io/theGrid-fm-1/vst/#instalacion>
 
+## [0.4.0] - 2026-12-30
+- **Añadido (Controlador hardware FM-1 por USB-MIDI):** Con `GLO → MIDI = ON`, el M-VAVE FM-1 ahora envía las 27 teclas físicas (`Note On/Off` en Canal 1), cambios de escena (`Program Change`), botones de rendimiento (`PLAY` CC 102, `FREEZE` CC 103, `NEXT CHORD` CC 104, cambio de página CC 105) y los 25 parámetros `P_*` por MIDI CC con mapeo sin pérdida y protección anti-eco; las notas automáticas del arpegiador salen limpiamente por el Canal 16 (`0x9F`/`0x8F`) con `Note Off` para evitar dobles disparos.
+- **Añadido (Emulador Web y Plugin DAW VST3/CLAP/Standalone):** Sincronización bidireccional completa con el mapa MIDI CC compartido en `app/dsp/grid.h`; mover perillas, botones, escenas o teclas en tu FM-1 físico controla y anima en tiempo real tanto el emulador en el navegador (`MIDI ports → MIDI in`) como el plugin VST3/CLAP/Standalone.
+
 ## [0.3.2] - 2026-12-30
 - **Corregido (Firmware FM-1 y Plugin DAW):** Resuelto el bloqueo por acumulación DC en la Reverb Dattorro con *Shimmer* alto (especialmente en `SEA OF SIM`) que dejaba el sintetizador sin audio tras varios minutos hasta reiniciar; añadidos filtros pasa-altos / bloqueadores de DC (~18 Hz en tanques y delay, ~240 Hz en shimmer), limitador suave de tanque y calibración de realimentación en `app/dsp/grid.c`, más prueba de regresión de estabilidad prolongada en `tests/host/grid_test.c`.
 - **Corregido (Plugin Standalone Windows):** Compilación con MinGW-w64 UCRT64 y `FORCE_NATIVE_AUDIO_FALLBACK` + enlace estático del runtime; `THE-GRID.exe` ahora usa audio WASAPI y MIDI WinMM nativos sin requerir JACK ni DLLs externas.
