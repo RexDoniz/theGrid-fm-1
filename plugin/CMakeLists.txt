@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 cmake_minimum_required(VERSION 3.16)
-project(THE-GRID-Plugin VERSION 0.3.1 LANGUAGES C CXX)
+project(THE-GRID-Plugin VERSION 0.3.2 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_CXX_STANDARD 17)
@@ -26,9 +26,12 @@ else()
 endif()
 
 # Standalone + VST3 + CLAP built directly against ../app/dsp/grid.c
+# FORCE_NATIVE_AUDIO_FALLBACK uses WASAPI/WinMM on Windows, CoreAudio/CoreMIDI on macOS,
+# and PulseAudio/ALSA on Linux directly — no JACK installation required.
 dpf_add_plugin(THE-GRID
     TARGETS jack vst3 clap
     UI_TYPE opengl
+    FORCE_NATIVE_AUDIO_FALLBACK
     FILES_COMMON
         "${GRID_DSP_SRC}"
         src/GridEngineBridge.cpp
@@ -55,6 +58,18 @@ if(WIN32)
     target_compile_definitions(THE-GRID PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 endif()
 
+if(MINGW)
+    set(GRID_MINGW_STATIC_FLAGS -static -static-libgcc -static-libstdc++)
+    foreach(_t THE-GRID-jack THE-GRID-vst3 THE-GRID-clap)
+        if(TARGET "${_t}")
+            target_link_options("${_t}" PRIVATE ${GRID_MINGW_STATIC_FLAGS})
+        endif()
+    endforeach()
+    if(TARGET THE-GRID-jack)
+        set_target_properties(THE-GRID-jack PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
+endif()
+
 # CLI DSP + Resampler verification binary (runs without audio hardware/GUI)
 add_executable(plugin_dsp_verify
     tests/plugin_dsp_verify.cpp
@@ -71,4 +86,7 @@ target_compile_definitions(plugin_dsp_verify PRIVATE EN_HOST)
 target_compile_options(plugin_dsp_verify PRIVATE ${GRID_DSP_COMPILE_OPTS})
 if(NOT MSVC)
     target_link_libraries(plugin_dsp_verify PRIVATE m)
+endif()
+if(MINGW)
+    target_link_options(plugin_dsp_verify PRIVATE ${GRID_MINGW_STATIC_FLAGS})
 endif()

@@ -464,6 +464,13 @@ static float dly_len = 7000.0f, dly_len_t = 7000.0f;
 static float dly_lp_l = 0.0f, dly_lp_r = 0.0f;
 static float dly_prev_l = 0.0f, dly_prev_r = 0.0f;
 static float dly_cur_l = 0.0f, dly_cur_r = 0.0f;
+static float dly_dc_xl = 0.0f, dly_dc_yl = 0.0f;
+static float dly_dc_xr = 0.0f, dly_dc_yr = 0.0f;
+
+static inline float safe_f(float x)
+{
+    return (x == x) ? fm_clampf(fm_flush(x), -4.0f, 4.0f) : 0.0f;
+}
 
 static inline float dly_tap(const int16_t *b, float d)
 {
@@ -499,10 +506,13 @@ static float shim_buf[SHIM_N] EN_POOL;
 static int shim_w = 0;
 static float shim_ph = 0.0f;
 static float shim_lp = 0.0f;
+static float shim_hp_x = 0.0f, shim_hp_y = 0.0f;
+static float rev_dc_xl = 0.0f, rev_dc_yl = 0.0f;
+static float rev_dc_xr = 0.0f, rev_dc_yr = 0.0f;
 
 static inline float shim_step(float in)
 {
-    float p1, p2, w1, w2, d1, d2, s1, s2, out;
+    float p1, p2, w1, w2, d1, d2, s1, s2, out, hp;
     int k;
     float f;
     shim_buf[shim_w] = in;
@@ -522,7 +532,12 @@ static inline float shim_step(float in)
     if (shim_ph >= 1.0f) shim_ph -= 1.0f;
     out = s1 * w1 + s2 * w2;
     shim_lp += 0.25f * (out - shim_lp);
-    return fm_flush(shim_lp);
+    shim_lp = safe_f(shim_lp);
+    /* ~240 Hz 1-pole HPF: eliminates DC feedback & low-end mud from +1 oct shimmer */
+    hp = shim_lp - shim_hp_x + 0.966f * shim_hp_y;
+    shim_hp_x = shim_lp;
+    shim_hp_y = safe_f(hp);
+    return shim_hp_y;
 }
 
 static inline float tap(const dl_t *d, int k)
@@ -553,14 +568,24 @@ static inline float allpass_mod(dl_t *d, float len, float x, float g)
 
 static inline void reverb_step(float in, float *ol, float *or_)
 {
-    float x, a, b, damp, fb_l, fb_r, sh;
+    float x, a, b, damp, fb_l, fb_r, sh, dcl, dcr;
     fb_l = tap(&dl[L_D2R], DS(3163));
     fb_r = tap(&dl[L_D2L], DS(3720));
+    /* ~18 Hz DC blockers + transparent soft limiter prevent runaway DC-lock in tank/shimmer loop */
+    dcl = fb_l - rev_dc_xl + 0.9974f * rev_dc_yl;
+    rev_dc_xl = safe_f(fb_l);
+    rev_dc_yl = safe_f(dcl);
+    dcr = fb_r - rev_dc_xr + 0.9974f * rev_dc_yr;
+    rev_dc_xr = safe_f(fb_r);
+    rev_dc_yr = safe_f(dcr);
+    fb_l = fm_tanhf(rev_dc_yl * 0.72f) * 1.3888889f;
+    fb_r = fm_tanhf(rev_dc_yr * 0.72f) * 1.3888889f;
+
     sh = shim_step((fb_l + fb_r) * 0.5f);
-    float shim_amt = en_frozen ? 0.0f : (sm_shim * sm_shim * 0.28f);
-    push(&dl[L_PRE], in + sh * shim_amt);
+    float shim_amt = en_frozen ? 0.0f : (sm_shim * sm_shim * 0.19f);
+    push(&dl[L_PRE], safe_f(in + sh * shim_amt));
     x = tap(&dl[L_PRE], PRE_N);
-    pl_bw += 0.68f * (x - pl_bw);
+    pl_bw = safe_f(pl_bw + 0.68f * (x - pl_bw));
     x = allpass(&dl[L_IN1], DS(142), pl_bw, 0.75f);
     x = allpass(&dl[L_IN2], DS(107), x, 0.75f);
     x = allpass(&dl[L_IN3], DS(379), x, 0.625f);
@@ -568,21 +593,27 @@ static inline void reverb_step(float in, float *ol, float *or_)
     {
         float s = pl_lfo_s + 0.00011f * pl_lfo_c;
         float c = pl_lfo_c - 0.00011f * s;
-        pl_lfo_s = s;
-        pl_lfo_c = c;
+        float n2 = s * s + c * c;
+        if (n2 > 1.02f || n2 < 0.98f) {
+            float inv = fm_rsqrtf(n2 > 0.0001f ? n2 : 1.0f);
+            s *= inv;
+            c *= inv;
+        }
+        pl_lfo_s = fm_clampf(s, -1.0f, 1.0f);
+        pl_lfo_c = fm_clampf(c, -1.0f, 1.0f);
     }
     damp = en_frozen ? 0.92f : (0.34f + 0.46f * sm_shim);
     a = allpass_mod(&dl[L_APL], (float)DS(672) + (float)EXC * pl_lfo_s, x + pl_decay * fb_l, -0.7f);
     push(&dl[L_D1L], a);
     b = tap(&dl[L_D1L], DS(4453));
-    pl_damp_l += damp * (b - pl_damp_l);
+    pl_damp_l = safe_f(pl_damp_l + damp * (b - pl_damp_l));
     b = allpass(&dl[L_AP2L], DS(1800), pl_damp_l * pl_decay, pl_dd2);
     push(&dl[L_D2L], b);
 
     a = allpass_mod(&dl[L_APR], (float)DS(908) + (float)EXC * pl_lfo_c, x + pl_decay * fb_r, -0.7f);
     push(&dl[L_D1R], a);
     b = tap(&dl[L_D1R], DS(4217));
-    pl_damp_r += damp * (b - pl_damp_r);
+    pl_damp_r = safe_f(pl_damp_r + damp * (b - pl_damp_r));
     b = allpass(&dl[L_AP2R], DS(2656), pl_damp_r * pl_decay, pl_dd2);
     push(&dl[L_D2R], b);
 
@@ -612,7 +643,9 @@ static void fx_clear(void)
     pl_lfo_s = 0.0f;
     pl_lfo_c = 1.0f;
     dly_lp_l = dly_lp_r = dly_prev_l = dly_prev_r = dly_cur_l = dly_cur_r = 0.0f;
-    shim_lp = 0.0f;
+    dly_dc_xl = dly_dc_yl = dly_dc_xr = dly_dc_yr = 0.0f;
+    rev_dc_xl = rev_dc_yl = rev_dc_xr = rev_dc_yr = 0.0f;
+    shim_lp = shim_hp_x = shim_hp_y = 0.0f;
 }
 
 /* ------------------------------------------- Data Sparks (crystal FM) --- */
@@ -1323,7 +1356,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     float pump_gain = 1.0f - pump_depth * (1.0f - pump_curve);
     en_pump_val = pump_gain;
 
-    pl_decay_t = 0.60f + 0.36f * (0.4f * sm_rev + 0.6f * sm_shim);
+    pl_decay_t = 0.58f + 0.34f * (0.4f * sm_rev + 0.6f * sm_shim);
     pl_decay += ((en_frozen ? 0.9994f : pl_decay_t) - pl_decay) * 0.018f;
     pl_dd2 = fm_clampf(pl_decay + 0.14f, 0.25f, 0.52f);
     rev_in_gain += ((en_frozen ? 0.0f : 1.0f) - rev_in_gain) * 0.035f;
@@ -1577,8 +1610,14 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             float tr = dly_tap(dly_r, dly_len * 0.75f);
             dly_lp_l += 0.42f * (tl - dly_lp_l);
             dly_lp_r += 0.42f * (tr - dly_lp_r);
-            dly_cur_l = fm_flush(dly_lp_l);
-            dly_cur_r = fm_flush(dly_lp_r);
+            float ddc_l = dly_lp_l - dly_dc_xl + 0.9974f * dly_dc_yl;
+            dly_dc_xl = safe_f(dly_lp_l);
+            dly_dc_yl = safe_f(ddc_l);
+            float ddc_r = dly_lp_r - dly_dc_xr + 0.9974f * dly_dc_yr;
+            dly_dc_xr = safe_f(dly_lp_r);
+            dly_dc_yr = safe_f(ddc_r);
+            dly_cur_l = dly_dc_yl;
+            dly_cur_r = dly_dc_yr;
             float wl = fm_clampf(dl_in + dly_cur_r * dly_fb, -0.98f, 0.98f);
             float wr = fm_clampf(dr_in + dly_cur_l * dly_fb, -0.98f, 0.98f);
             dly_l[dly_w] = (int16_t)(wl * 32000.0f);
