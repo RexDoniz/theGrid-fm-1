@@ -93,7 +93,25 @@ h1 {
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--grid);
 }
-.lede { font-size: 1.1rem; color: var(--text); max-width: 44rem; margin: 0 0 1.8rem; }
+.hero {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: center;
+  margin-bottom: 1.8rem;
+}
+.hero img {
+  width: 220px;
+  height: 220px;
+  image-rendering: pixelated;
+  border: 1px solid var(--cyan);
+  box-shadow: 0 0 24px rgba(0, 240, 255, .22);
+}
+@media (max-width: 680px) {
+  .hero { grid-template-columns: 1fr; }
+  .hero img { width: 200px; height: 200px; }
+}
+.lede { font-size: 1.08rem; color: var(--text); max-width: 44rem; margin: 0; }
 .ways { display: grid; gap: 12px; margin: 0 0 2.2rem; }
 .ways a {
   display: block;
@@ -197,12 +215,15 @@ footer a { color: var(--cyan); }
   <span class="badge">M-VAVE FM-1 · Firmware __BADGE__</span>
   <h1>THE GRID</h1>
   <p class="sub">Sintetizador cinematográfico inspirado en TRON: Legacy · por Rex</p>
-  <p class="lede">
-    THE GRID transforma el M-VAVE FM-1 en un sintetizador cinematográfico con pads supersaw estilo CS-80/Juno,
-    sub-bajo analógico saturado, arpegiador <em>Berlin-school</em> en semicorcheas, armónicos cristalinos FM,
-    reverb de catedral con <em>shimmer</em> y <strong>FREEZE</strong> infinito, y una arena reactiva de
-    <strong>Light Cycles</strong> en su pantalla de 240×240.
-  </p>
+  <div class="hero">
+    <p class="lede">
+      THE GRID transforma el M-VAVE FM-1 en un sintetizador cinematográfico con pads supersaw estilo CS-80/Juno,
+      sub-bajo analógico saturado, arpegiador <em>Berlin-school</em> en semicorcheas, armónicos cristalinos FM,
+      reverb de catedral con <em>shimmer</em> y <strong>FREEZE</strong> infinito, y una arena reactiva de
+      <strong>Light Cycles</strong> en su pantalla de 240×240.
+    </p>
+    <img src="img/screen-grid.png" width="240" height="240" alt="Pantalla de THE GRID mostrando la arena Light Cycles">
+  </div>
 
   <nav class="ways" aria-label="Acciones de THE GRID">
     <a class="primary" href="emu/">
@@ -342,6 +363,10 @@ def build_site(out: Path, pkg: Path | None = None, version: str | None = None):
     shutil.copytree(emu, out / "emu", ignore=shutil.ignore_patterns("*.o", "o2"))
     shutil.copytree(SRC / "app" / "web" / "words", out / "words")
     shutil.copytree(BASE / "web" / "fonts", out / "fonts")
+    (out / "img").mkdir(exist_ok=True)
+    shot = SRC / "docs" / "img" / "screen-grid.png"
+    if shot.is_file():
+        shutil.copy(shot, out / "img" / "screen-grid.png")
     (out / "index.html").write_text(
         LANDING
         .replace("__BADGE__", badge)

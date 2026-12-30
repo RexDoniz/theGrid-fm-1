@@ -7,6 +7,10 @@
   "tagline": "TRON: Legacy cinematic synth for the M-VAVE FM-1",
   "description": "THE GRID turns the M-VAVE FM-1 into a TRON: Legacy / Daft Punk inspired cinematic synthesizer with CS-80/Juno supersaw brass pads, saturated Moog-style sub-bass, Berlin-school Light Pulse arpeggiator, Digital Cathedral shimmer reverb with Freeze, and reactive Light Cycles visuals.",
   "tags": ["synth", "ambient", "sequencer", "chords", "generative"],
+  "install": "https://rexdoniz.github.io/theGrid-fm-1/install/",
+  "site": "https://rexdoniz.github.io/theGrid-fm-1/",
+  "source": "https://github.com/RexDoniz/theGrid-fm-1",
+  "screenshot": "docs/img/screen-grid.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],

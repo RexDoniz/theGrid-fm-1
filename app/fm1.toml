@@ -13,6 +13,9 @@ include = ["dsp"]
 o2 = ["dsp/grid.c"]            # DSP engine compiled at -O2
 # metadata
 repo = "https://github.com/RexDoniz/theGrid-fm-1"
+site = "https://rexdoniz.github.io/theGrid-fm-1/"
+install = "https://rexdoniz.github.io/theGrid-fm-1/install/"
+screenshot = "docs/img/screen-grid.png"
 tagline = "TRON: Legacy cinematic synth for the M-VAVE FM-1"
 licence = "MPL-2.0"
 credits = "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hugelton Instruments)."

@@ -6,6 +6,8 @@ saturado, un arpegiador *Berlin-school* en semicorcheas, armónicos cristalinos 
 catedral con *shimmer* y **FREEZE** infinito, todo acompañado por una interfaz neón con **Light
 Cycles** reactivos al audio.
 
+![Pantalla de THE GRID: arena Light Cycles](docs/img/screen-grid.png)
+
 - **Pruébalo en tu navegador (gratis, sin FM-1):** <https://rexdoniz.github.io/theGrid-fm-1/emu/>
 - **Sitio y previsualización en vivo:** <https://rexdoniz.github.io/theGrid-fm-1/>
 - **Descarga de versiones (Releases):** [GitHub Releases](https://github.com/RexDoniz/theGrid-fm-1/releases)
