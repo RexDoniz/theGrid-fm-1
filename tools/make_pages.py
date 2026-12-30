@@ -200,6 +200,43 @@ code {
   background: rgba(0, 59, 92, .45);
   padding: 1px 5px;
 }
+ol.steps {
+  margin: 0 0 1.2rem;
+  padding: 16px 18px 16px 36px;
+  background: var(--panel);
+  border: 1px solid var(--grid);
+}
+ol.steps li { margin: 0 0 .55rem; color: var(--text); }
+ol.steps li:last-child { margin-bottom: 0; }
+.note {
+  background: rgba(255, 106, 0, .08);
+  border: 1px solid rgba(255, 106, 0, .45);
+  padding: 12px 16px;
+  font-size: .93rem;
+  color: var(--clu-hot);
+  margin: 0 0 1.2rem;
+}
+.details-box {
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  padding: 12px 16px;
+  margin: 0 0 1rem;
+}
+.details-box summary {
+  cursor: pointer;
+  font: 600 .98rem/1.3 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.details-box p, .details-box pre { margin: .7rem 0 0; font-size: .92rem; color: var(--muted); }
+.details-box pre {
+  background: #020912;
+  border: 1px solid var(--grid);
+  padding: 10px 12px;
+  overflow-x: auto;
+  color: var(--cyan-hot);
+}
 footer {
   margin-top: 2.6rem;
   padding-top: 1rem;
@@ -233,9 +270,36 @@ footer a { color: var(--cyan); }
     __RELEASE_LINKS__
     <a href="__REPO__">
       <strong>Código fuente y documentación en GitHub</strong>
-      <span>Licencia MPL-2.0 · Código completo, guía de compilación, versiones y reporte de sugerencias.</span>
+      <span>Licencia MPL-2.0 · Código completo, guía de compilación y versiones.</span>
     </a>
   </nav>
+
+  <h2>Cómo instalar (flashear) en tu M-VAVE FM-1</h2>
+  <p class="note">
+    <strong>Importante:</strong> usa un cable <strong>USB de datos</strong> conectado directo a la computadora, cierra otros programas o pestañas que usen MIDI y <strong>no desconectes el cable ni apagues el FM-1</strong> durante la escritura.
+  </p>
+  <ol class="steps">
+    <li>Abre el <strong><a href="install/" style="color:var(--cyan)">instalador web</a></strong> en <strong>Google Chrome</strong> o <strong>Microsoft Edge</strong> (otros navegadores como Safari o Firefox no soportan Web MIDI).</li>
+    <li>Conecta tu M-VAVE FM-1 encendido por USB. <em>(Si el instalador no lo detecta, apaga el FM-1 y vuelve a encenderlo manteniendo pulsado <code>REC</code> para entrar en modo actualización).</em></li>
+    <li>Pulsa <strong>Install</strong> y acepta el permiso de acceso MIDI cuando el navegador lo solicite.</li>
+    <li>Espera sin desconectar el cable mientras la pantalla muestra <code>UPDATING</code> (o permanece apagada) hasta que aparezca el mensaje de confirmación.</li>
+    <li>El FM-1 se reiniciará automáticamente ejecutando <strong>THE GRID</strong>.</li>
+  </ol>
+
+  <details class="details-box">
+    <summary>Instalación manual por línea de comandos (usando el archivo .fwsc)</summary>
+    <p>Si prefieres flashear desde terminal en Windows, macOS o Linux, descarga el archivo <code>.fwsc</code> desde los botones superiores o <a href="__REPO__/releases" style="color:var(--cyan)">GitHub Releases</a>, instala Python 3 y ejecuta:</p>
+    <pre>git clone --recursive __REPO__.git
+cd theGrid-fm-1
+pip install mido python-rtmidi
+python3 base/tools/fm1_install.py tron-X.Y.Z.fwsc</pre>
+  </details>
+
+  <details class="details-box">
+    <summary>Cómo volver al firmware original de M-VAVE (y modo seguro)</summary>
+    <p>En la parte inferior del <a href="install/" style="color:var(--cyan)">instalador web</a> encontrarás la sección <strong>Back to the stock firmware</strong>: descarga el archivo <code>FM-1.fwsc</code> oficial desde el enlace de esa misma página, selecciónalo y pulsa el botón para restaurar el firmware de fábrica por USB (también funciona <strong>M-UPGRADE 3.11+</strong> de M-VAVE).</p>
+    <p>Si en algún momento el FM-1 falla al iniciar dos veces seguidas, arranca automáticamente en modo seguro accesible desde el instalador web.</p>
+  </details>
 
   <h2>Arquitectura sonora (5 capas)</h2>
   <div class="grid">
