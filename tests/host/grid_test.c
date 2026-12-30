@@ -187,6 +187,50 @@ int main(void)
         printf("long-run stability   mean=%.4f p2p=%.3f\n", mean, p2p);
     }
 
+    /* 8. Shared MIDI CC map: uniqueness, no reserved collisions & lossless round-trip */
+    {
+        uint8_t used_cc[128] = {0};
+        if (en_param_cc(P_MIDI) != -1) {
+            fprintf(stderr, "FAIL: P_MIDI must be unmapped (-1)\n");
+            return 1;
+        }
+        int mapped = 0;
+        for (int p = 0; p < P_NPARAMS; p++) {
+            int cc = en_param_cc(p);
+            if (p == P_MIDI) continue;
+            if (cc < 0 || cc > 127) {
+                fprintf(stderr, "FAIL: param %d has invalid CC %d\n", p, cc);
+                return 1;
+            }
+            if (cc == 64 || cc == EN_CC_PLAY || cc == EN_CC_FREEZE || cc == EN_CC_NEXT ||
+                cc == EN_CC_VIEW || cc == 120 || cc == 123) {
+                fprintf(stderr, "FAIL: param %d collides with reserved CC %d\n", p, cc);
+                return 1;
+            }
+            if (used_cc[cc]) {
+                fprintf(stderr, "FAIL: duplicate CC %d on param %d\n", cc, p);
+                return 1;
+            }
+            used_cc[cc] = 1;
+            if (en_cc_to_param(cc) != p) {
+                fprintf(stderr, "FAIL: en_cc_to_param(%d) != %d\n", cc, p);
+                return 1;
+            }
+            const en_param_t *info = en_param_info(p);
+            for (int v = info->lo; v <= info->hi; v++) {
+                int cval = en_param_to_cc(p, v);
+                int back = en_param_from_cc(p, cval);
+                if (cval < 0 || cval > 127 || back != v) {
+                    fprintf(stderr, "FAIL: CC round-trip p=%d (%s) v=%d -> cc=%d -> %d\n",
+                            p, info->name, v, cval, back);
+                    return 1;
+                }
+            }
+            mapped++;
+        }
+        printf("midi cc map          %d params lossless OK\n", mapped);
+    }
+
     printf("grid_test passed (midi_out=%u)\n", midi_count);
     return 0;
 }

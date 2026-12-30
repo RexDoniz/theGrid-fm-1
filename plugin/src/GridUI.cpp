@@ -288,6 +288,20 @@ void GridUI::uiIdle()
 {
     fTime += 1.0f / 60.0f;
     GridBridge::readTelemetry(fTel);
+    if (fTel.paramRev != fLastParamRev) {
+        const uint32_t dragIdx = (fDragCtrl >= 0 && fDragCtrl < fControlCount)
+                                   ? fControls[fDragCtrl].paramIndex
+                                   : kParamCount;
+        for (int i = 0; i < P_NPARAMS; ++i) {
+            if (static_cast<uint32_t>(i) != dragIdx)
+                fValues[i] = static_cast<float>(fTel.par[i]);
+        }
+        fValues[P_NPARAMS + K_EXTRA_SCENE]  = static_cast<float>(fTel.activeScene);
+        fValues[P_NPARAMS + K_EXTRA_PLAY]   = static_cast<float>(fTel.playParam);
+        fValues[P_NPARAMS + K_EXTRA_FREEZE] = static_cast<float>(fTel.freezeParam);
+        fViz.triggerKnobRipple();
+        fLastParamRev = fTel.paramRev;
+    }
     if (fTel.hostSync && fTel.tempo >= 55 && fTel.tempo <= 150) {
         fValues[P_TEMPO] = static_cast<float>(fTel.tempo);
     }

@@ -67,6 +67,7 @@ private:
     int8_t        fActiveNoteMap[128];
     bool          fLastHostPlaying;
     int           fLastHostBpm;
+    uint32_t      fParamRev{0};
     GridResampler fResampler;
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GridPlugin)

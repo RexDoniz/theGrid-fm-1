@@ -78,8 +78,9 @@ private:
     int    fDragStartVal  = 0;
     int    fHoverCtrl     = -1;
     int    fHeldKeyMidi   = -1;
-    double fLastClickTime = 0.0;
-    int    fLastClickCtrl = -1;
+    double   fLastClickTime = 0.0;
+    int      fLastClickCtrl = -1;
+    uint32_t fLastParamRev  = 0u;
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GridUI)
 };

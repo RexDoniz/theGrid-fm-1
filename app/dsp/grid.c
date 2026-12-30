@@ -71,6 +71,59 @@ static const en_param_t PARAMS[P_NPARAMS] = {
 };
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
+/* Collision-free MIDI CC map (exact P_* enum order; -1 = local only) */
+static const int8_t PARAM_CC[P_NPARAMS] = {
+    74, 20, 91, 94,  /* HOME: Cutoff, Pulse, Space, Detune */
+    21, 73, 72, 22,  /* ENV:  Pad, Swell, Release, Color */
+    23, 24, 71,      /* ARP:  Pattern, Gate, Tone */
+    25, 26,  5,  1,  /* LFO:  Bass, Drive, Glide, Mod/Pump */
+    27, 28, 29, 30,  /* SEQ:  Tempo, Root, Scale, Mode */
+    93, 92, 31, 95,  /* FX:   Chorus, Delay, Time, Shimmer */
+    85, -1, 86       /* GLO:  Tune, MIDI out (local), Octave */
+};
+
+int en_param_cc(int param)
+{
+    return (param >= 0 && param < P_NPARAMS) ? (int)PARAM_CC[param] : -1;
+}
+
+int en_cc_to_param(int cc)
+{
+    int i;
+    if (cc < 0 || cc > 127) return -1;
+    for (i = 0; i < P_NPARAMS; i++)
+        if ((int)PARAM_CC[i] == cc) return i;
+    return -1;
+}
+
+int en_param_to_cc(int param, int value)
+{
+    const en_param_t *info;
+    int span;
+    if (param < 0 || param >= P_NPARAMS) return 0;
+    info = &PARAMS[param];
+    if (value < info->lo) value = info->lo;
+    if (value > info->hi) value = info->hi;
+    span = (int)info->hi - (int)info->lo;
+    if (span <= 0) return 0;
+    if (info->lo == 0 && info->hi == 1) return value ? 127 : 0;
+    return ((value - (int)info->lo) * 127 + span / 2) / span;
+}
+
+int en_param_from_cc(int param, int cc_val)
+{
+    const en_param_t *info;
+    int span;
+    if (param < 0 || param >= P_NPARAMS) return 0;
+    info = &PARAMS[param];
+    if (cc_val < 0) cc_val = 0;
+    if (cc_val > 127) cc_val = 127;
+    span = (int)info->hi - (int)info->lo;
+    if (span <= 0) return (int)info->lo;
+    if (info->lo == 0 && info->hi == 1) return cc_val >= 64 ? 1 : 0;
+    return (int)info->lo + (cc_val * span + 63) / 127;
+}
+
 /* 8 TRON: Legacy scenes with 8-chord emotional journeys, voicing flavor & introspection profile:
  *   introspective: 0 = driving electronic / brass, 1 = deep contemplative / breathing strings & crystal sparks
  *   pedal_bass:    1 = holds tonic pedal under shifting upper harmonies (classic Solar Sailer / Outlands tension!)
@@ -383,10 +436,20 @@ static struct {
     float pan;
     svf_t lp;
     uint8_t note;
+    uint8_t midi_note;
     uint8_t gate;
     uint32_t gate_rem;
     uint8_t accent;
 } arp;
+
+static void arp_midi_off(void)
+{
+    if (arp.midi_note) {
+        if (par[P_MIDI])
+            en_midi_out(0x8Fu, (uint32_t)arp.midi_note, 0u);
+        arp.midi_note = 0;
+    }
+}
 
 /* ---------------------------------- Layer 4: DATA SPARKS (2v chimes) --- */
 #define NSPK 2
@@ -1016,6 +1079,7 @@ static void step_sixteenth(void)
         if (note_out > 0) {
             if (note_out > 92) note_out -= 12;
             if (note_out < 48) note_out += 12;
+            arp_midi_off();
             arp.note = (uint8_t)note_out;
             arp.freq = m2f((float)note_out);
             arp.gate = 1;
@@ -1028,10 +1092,13 @@ static void step_sixteenth(void)
             en_arp_note = (uint8_t)note_out;
             en_arp_glow = accent ? 1.0f : 0.72f;
             en_pulse_cnt++;
-            if (par[P_MIDI])
-                en_midi_out(0x90u, (uint32_t)note_out, accent ? 112u : 84u);
+            if (par[P_MIDI]) {
+                en_midi_out(0x9Fu, (uint32_t)note_out, accent ? 112u : 84u);
+                arp.midi_note = (uint8_t)note_out;
+            }
         } else {
             arp.gate = 0;
+            arp_midi_off();
         }
     }
     step_cnt++;
@@ -1085,8 +1152,10 @@ static void drain(void)
                 for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
                 bass.gate = 0;
                 arp.gate = 0;
+                arp_midi_off();
             } else {
                 arp.gate = 0;
+                arp_midi_off();
             }
             break;
         case C_NEXT:
@@ -1136,6 +1205,7 @@ static void drain(void)
             for (i = 0; i < NSPK; i++) { spk[i].on = 0; spk[i].env = 0.0f; }
             bass.gate = 0; bass.env = 0.0f;
             arp.gate = 0; arp.env = 0.0f;
+            arp_midi_off();
             fx_clear();
             break;
         }
@@ -1151,6 +1221,7 @@ static void drain(void)
             } else if (a == EN_CLK_STOP) {
                 en_playing = 0;
                 arp.gate = 0;
+                arp_midi_off();
                 if (!en_frozen && held_cnt == 0 && !sustain_on) {
                     int i;
                     for (i = 0; i < EN_NPAD; i++) pad[i].gate = 0;
@@ -1239,6 +1310,7 @@ void en_init(void)
     arp.env = arp.fenv = 0.0f;
     arp.lp.ic1eq = arp.lp.ic2eq = 0.0f;
     arp.gate = 0;
+    arp.midi_note = 0;
     advance_auto_chord(0);
 }
 
@@ -1518,7 +1590,10 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         for (j = 0; j < n; j++) {
             float s1, s2, sq, ping, x;
             if (arp.gate && arp.gate_rem > 0u) {
-                if (--arp.gate_rem == 0u) arp.gate = 0;
+                if (--arp.gate_rem == 0u) {
+                    arp.gate = 0;
+                    arp_midi_off();
+                }
             }
             env += ((arp.gate ? 1.0f : 0.0f) - env) * (arp.gate ? (intro ? 0.018f : 0.08f) : rel_a);
             fenv *= fdec;

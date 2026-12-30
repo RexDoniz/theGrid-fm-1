@@ -62,7 +62,11 @@ GridPlugin::GridPlugin()
                                      static_cast<uint8_t>(fPar[P_SCALE]),
                                      static_cast<uint8_t>(fHostSync),
                                      fPar[P_TEMPO],
-                                     gLiveInstances.load(std::memory_order_relaxed) > 1);
+                                     gLiveInstances.load(std::memory_order_relaxed) > 1,
+                                     fPar,
+                                     static_cast<uint8_t>(fPlay),
+                                     static_cast<uint8_t>(fFreeze),
+                                     fParamRev);
     }
 }
 
@@ -323,6 +327,7 @@ void GridPlugin::loadProgram(uint32_t index)
     if (index >= EN_NSCENES)
         return;
     applyScene(static_cast<int>(index), true, GridBridge::isOwner(this));
+    ++fParamRev;
 }
 
 String GridPlugin::serializePatch() const
@@ -448,12 +453,16 @@ void GridPlugin::handleMidiEvent(const MidiEvent& ev)
         en_clock(st == 0xF8u ? EN_CLK_TICK :
                  st == 0xFAu ? EN_CLK_START :
                  st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
-        if (st == 0xFAu || st == 0xFBu) fPlay = 1;
-        else if (st == 0xFCu)          fPlay = 0;
+        if (st == 0xFAu || st == 0xFBu) { fPlay = 1; ++fParamRev; }
+        else if (st == 0xFCu)          { fPlay = 0; ++fParamRev; }
         return;
     }
 
     const uint8_t type = st & 0xF0u;
+    const uint8_t ch   = st & 0x0Fu;
+    if ((type == 0x90u || type == 0x80u) && ch == 15u)
+        return; /* ignore Ch 16 arp out from hardware FM-1 */
+
     if (type == 0x90u && d2 > 0u) {
         int note = static_cast<int>(d1) + static_cast<int>(fPar[P_OCT]) * 12;
         if (note < 24)  note = 24;
@@ -475,20 +484,38 @@ void GridPlugin::handleMidiEvent(const MidiEvent& ev)
     } else if (type == 0xB0u) {
         if (d1 == 64u) {
             en_sustain(d2 >= 64u ? 1 : 0);
-        } else if (d1 == 1u) {
-            const int v = static_cast<int>((d2 * 100u + 63u) / 127u);
-            fPar[P_MOD] = static_cast<int16_t>(v);
-            en_set(P_MOD, v);
-        } else if (d1 == 74u) {
-            const int v = static_cast<int>((d2 * 100u + 63u) / 127u);
-            fPar[P_CUTOFF] = static_cast<int16_t>(v);
-            en_set(P_CUTOFF, v);
         } else if (d1 == 120u || d1 == 123u) {
             allNotesOffMapped();
             en_sustain(0);
+        } else if (d1 == EN_CC_PLAY) {
+            fPlay = (d2 >= 64u) ? 1 : 0;
+            en_play(fPlay);
+            ++fParamRev;
+        } else if (d1 == EN_CC_FREEZE) {
+            fFreeze = (d2 >= 64u) ? 1 : 0;
+            en_freeze(fFreeze);
+            ++fParamRev;
+        } else if (d1 == EN_CC_NEXT) {
+            if (d2 >= 64u)
+                en_next();
+        } else if (d1 == EN_CC_VIEW) {
+            /* UI page mirror reserved for hardware/web emulator */
+        } else {
+            const int p = en_cc_to_param(static_cast<int>(d1));
+            if (p >= 0 && p < P_NPARAMS && p != P_OCT) {
+                const int v = en_param_from_cc(p, static_cast<int>(d2));
+                fPar[p] = static_cast<int16_t>(v);
+                if (p == P_SCALE) {
+                    fPool = EN_SCALE_POOL[v];
+                    en_pool(fPool);
+                }
+                en_set(p, v);
+                ++fParamRev;
+            }
         }
     } else if (type == 0xC0u) {
         applyScene(static_cast<int>(d1 % EN_NSCENES), true, true);
+        ++fParamRev;
     }
 }
 
@@ -541,12 +568,14 @@ void GridPlugin::run(const float**, float** outputs, uint32_t frames,
                 fLastHostBpm  = bpm;
                 fPar[P_TEMPO] = static_cast<int16_t>(bpm);
                 en_set(P_TEMPO, bpm);
+                ++fParamRev;
             }
         }
         if (pos.playing != fLastHostPlaying) {
             fLastHostPlaying = pos.playing;
             fPlay = pos.playing ? 1 : 0;
             en_play(fPlay);
+            ++fParamRev;
         }
     } else {
         fLastHostPlaying = getTimePosition().playing;
@@ -596,7 +625,11 @@ void GridPlugin::run(const float**, float** outputs, uint32_t frames,
                                  static_cast<uint8_t>(fPar[P_SCALE]),
                                  static_cast<uint8_t>(fHostSync),
                                  fPar[P_TEMPO],
-                                 gLiveInstances.load(std::memory_order_relaxed) > 1);
+                                 gLiveInstances.load(std::memory_order_relaxed) > 1,
+                                 fPar,
+                                 static_cast<uint8_t>(fPlay),
+                                 static_cast<uint8_t>(fFreeze),
+                                 fParamRev);
 }
 
 Plugin* createPlugin()

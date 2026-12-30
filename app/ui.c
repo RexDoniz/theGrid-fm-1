@@ -103,6 +103,8 @@ typedef struct {
 static struct {
     uint8_t view;
     uint8_t splash_done;
+    uint8_t midi_rx;
+    int8_t key_note[NKEYS];
     uint32_t btn, keys, btn_used;
     uint32_t enc_t[NE];
     uint8_t enc_run[NE];
@@ -757,6 +759,26 @@ static void knob_text(int k, char *b)
     }
 }
 
+/* -------------------------------------------------- MIDI TX helpers --- */
+static void midi_tx_cc(uint32_t cc, uint32_t val)
+{
+    if (!proj.par[P_MIDI] || ui.midi_rx) return;
+    en_midi_out(0xB0u, cc & 0x7Fu, val & 0x7Fu);
+}
+
+static void midi_tx_pc(uint32_t sc)
+{
+    if (!proj.par[P_MIDI] || ui.midi_rx) return;
+    en_midi_out(0xC0u, sc & 0x7Fu, 0u);
+}
+
+static void midi_tx_note(int note, int on)
+{
+    if (!proj.par[P_MIDI] || ui.midi_rx) return;
+    if (note < 0 || note > 127) return;
+    en_midi_out(on ? 0x90u : 0x80u, (uint32_t)note, on ? 110u : 0u);
+}
+
 static void knob_set(int k, int v)
 {
     int lo, hi;
@@ -765,10 +787,13 @@ static void knob_set(int k, int v)
     v = v < lo ? lo : v > hi ? hi : v;
     if (v == knob_get(k)) return;
     if (k < P_NPARAMS) {
+        int cc;
         proj.par[k] = (int16_t)v;
         if (k == P_SCALE)
             proj.pool = EN_SCALE_POOL[(unsigned)v < EN_NSCALES ? v : 0];
         en_set(k, v);
+        cc = en_param_cc(k);
+        if (cc >= 0) midi_tx_cc((uint32_t)cc, (uint32_t)en_param_to_cc(k, v));
     } else if (k == K_LEDS) {
         proj.leds = (uint8_t)v;
     }
@@ -935,7 +960,10 @@ static void bikes_step(void)
 /* ----------------------------------------------------- input handling --- */
 static void set_view(int v)
 {
-    ui.view = (uint8_t)v;
+    if (v != (int)ui.view) {
+        ui.view = (uint8_t)v;
+        midi_tx_cc(EN_CC_VIEW, (uint32_t)v);
+    }
     ui.touched = -1;
 }
 
@@ -944,6 +972,7 @@ static void set_scene(int i)
     project_scene(i);
     project_apply();
     en_seed(plat_ms());
+    midi_tx_pc((uint32_t)proj.scene);
     spawn_burst(120, 88, 0);
     ui.bike[0].glow = 16;
     ui.bike[1].glow = 16;
@@ -957,28 +986,34 @@ static void button(int b)
     for (v = 0; v < NVIEWS; v++)
         if (VIEW_BTN[v] == b) { set_view(v); return; }
     switch (b) {
-    case B_PLAY:
-        if (en_playing) {
-            en_play(0);
-            say("GRID", "STANDBY");
-        } else {
+    case B_PLAY: {
+        int next = !en_playing;
+        if (next) {
             en_seed(plat_ms());
-            en_play(1);
             say("LIGHT PULSE", "ACTIVE");
+        } else {
+            say("GRID", "STANDBY");
         }
+        en_play(next);
+        midi_tx_cc(EN_CC_PLAY, next ? 127u : 0u);
         break;
-    case B_REC:
-        say("FREEZE", en_frozen ? "OFF" : "ENGAGED");
-        en_freeze(!en_frozen);
+    }
+    case B_REC: {
+        int next = !en_frozen;
+        say("FREEZE", next ? "ENGAGED" : "OFF");
+        en_freeze(next);
+        midi_tx_cc(EN_CC_FREEZE, next ? 127u : 0u);
         spawn_burst(120, 84, 1);
         ui.bike[1].glow = 16;
         break;
+    }
     case B_SEL:
         knob_set(P_CHORDMODE, !proj.par[P_CHORDMODE]);
         say("KEYS", proj.par[P_CHORDMODE] ? "SMART CHORD" : "POLY");
         break;
     case B_EDIT:
         en_next();
+        midi_tx_cc(EN_CC_NEXT, 127u);
         spawn_burst(ui.bike[0].x, ui.bike[0].y, 0);
         ui.bike[0].glow = 16;
         ui.bike[1].glow = 16;
@@ -1019,6 +1054,7 @@ static void skip_splash(void)
 static void midi_in(void)
 {
     uint32_t pkt;
+    ui.midi_rx = 1;
     while (plat_midi_in(&pkt, 0)) {
         uint32_t st = (pkt >> 8) & 0xFFu;
         uint32_t d1 = (pkt >> 16) & 0x7Fu;
@@ -1027,6 +1063,7 @@ static void midi_in(void)
             if (st == 0xFAu || st == 0xFBu) skip_splash();
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
         } else if ((st & 0xF0u) == 0x90u) {
+            if ((st & 0x0Fu) == 15u) continue; /* ignore Ch 16 arp out */
             if (d2 > 0u) {
                 skip_splash();
                 en_note_on((int)d1, (int)d2);
@@ -1034,19 +1071,59 @@ static void midi_in(void)
                 en_note_off((int)d1);
             }
         } else if ((st & 0xF0u) == 0x80u) {
+            if ((st & 0x0Fu) == 15u) continue; /* ignore Ch 16 arp out */
             en_note_off((int)d1);
         } else if ((st & 0xF0u) == 0xB0u) {
-            if (d1 == 64u)
+            if (d1 == 64u) {
                 en_sustain(d2 >= 64u);
-            else if (d1 == 1u)
-                knob_set(P_MOD, (int)((d2 * 100u + 63u) / 127u));
-            else if (d1 == 74u)
-                knob_set(P_CUTOFF, (int)((d2 * 100u + 63u) / 127u));
+            } else if (d1 == 120u || d1 == 123u) {
+                en_sustain(0);
+                en_play(0);
+                en_panic();
+            } else if (d1 == EN_CC_PLAY) {
+                int on = d2 >= 64u;
+                skip_splash();
+                if (on) en_seed(plat_ms());
+                en_play(on);
+                say(on ? "LIGHT PULSE" : "GRID", on ? "ACTIVE" : "STANDBY");
+            } else if (d1 == EN_CC_FREEZE) {
+                int on = d2 >= 64u;
+                skip_splash();
+                en_freeze(on);
+                say("FREEZE", on ? "ENGAGED" : "OFF");
+            } else if (d1 == EN_CC_NEXT) {
+                if (d2 >= 64u) {
+                    skip_splash();
+                    en_next();
+                    spawn_burst(ui.bike[0].x, ui.bike[0].y, 0);
+                    say("NEXT CHORD", scene_name(proj.scene));
+                }
+            } else if (d1 == EN_CC_VIEW) {
+                if (d2 < NVIEWS) {
+                    skip_splash();
+                    set_view((int)d2);
+                }
+            } else {
+                int p = en_cc_to_param((int)d1);
+                if (p >= 0 && p < P_NPARAMS) {
+                    int ki;
+                    skip_splash();
+                    knob_set(p, en_param_from_cc(p, (int)d2));
+                    ui.act_t = ui.turn_t = plat_ms();
+                    for (ki = 0; ki < 4; ki++) {
+                        if (VIEW_KNOB[ui.view][ki] == p) {
+                            ui.touched = (int8_t)ki;
+                            ui.touch_until = plat_ms() + 1200u;
+                        }
+                    }
+                }
+            }
         } else if ((st & 0xF0u) == 0xC0u) {
             skip_splash();
             set_scene((int)(d1 % NSCENES));
         }
     }
+    ui.midi_rx = 0;
 }
 
 #define RESET_HOLD 1500u
@@ -1077,9 +1154,23 @@ static void input(void)
     ui.keys = keys;
     for (i = 0; i < NKEYS; i++) {
         if (!(ch >> i & 1u)) continue;
-        int note = 53 + (int)i + proj.par[P_OCT] * 12;
-        if (keys >> i & 1u) en_note_on(note, 110);
-        else en_note_off(note);
+        if (keys >> i & 1u) {
+            int note = 53 + (int)i + proj.par[P_OCT] * 12;
+            if (note < 0) note = 0;
+            if (note > 127) note = 127;
+            if (ui.key_note[i] >= 0) {
+                en_note_off((int)ui.key_note[i]);
+                midi_tx_note((int)ui.key_note[i], 0);
+            }
+            ui.key_note[i] = (int8_t)note;
+            en_note_on(note, 110);
+            midi_tx_note(note, 1);
+        } else {
+            int note = ui.key_note[i] >= 0 ? (int)ui.key_note[i] : (53 + (int)i + proj.par[P_OCT] * 12);
+            ui.key_note[i] = -1;
+            en_note_off(note);
+            midi_tx_note(note, 0);
+        }
     }
 
     if (btn || keys || ch) ui.act_t = plat_ms();
@@ -1122,6 +1213,7 @@ static void input(void)
         ui.btn_used |= 1u << B_SAVE;
         project_scene_reset();
         project_apply();
+        midi_tx_pc((uint32_t)proj.scene);
         say("RESET", scene_name(proj.scene));
         mark_dirty();
     }
@@ -1801,7 +1893,9 @@ static void autosave(void)
 
 void ui_init(void)
 {
+    uint32_t i;
     memset(&ui, 0, sizeof ui);
+    for (i = 0; i < NKEYS; i++) ui.key_note[i] = -1;
     ui.touched = -1;
     ui.last_hp = -2;
     ui.anim_rng = 0x54524F4Eu;

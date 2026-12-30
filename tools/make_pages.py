@@ -920,7 +920,7 @@ python3 base/tools/fm1_install.py tron-X.Y.Z.fwsc</pre>
       <tr><td><strong>SEL · PRESETS · ALGORITHM</strong></td><td>Alternar POLY/CHORD · cambiar entre las 8 escenas · patrón de arpegio / escala</td></tr>
       <tr><td><strong>HOME · ENV · ARP · LFO · SEQ · FX · GLO</strong></td><td>Las 7 páginas del sintetizador; gira <strong>KNOB 1–4</strong> para editar sus parámetros</td></tr>
       <tr><td><strong>SELECT · OCT− / OCT+ · SAVE</strong></td><td>Cambiar de página (con HOME: BPM) · octava · guardar escenas (1.5 s: resetear escena)</td></tr>
-      <tr><td><strong>MIDI In (USB / Web)</strong></td><td>Notas, reloj MIDI, <code>Program Change</code> (escenas), <code>CC 64</code> Sustain, <code>CC 1</code> Mod y <code>CC 74</code> Cutoff</td></tr>
+      <tr><td><strong>MIDI In / Out (USB / Web)</strong></td><td>Usa tu FM-1 (<code>GLO → MIDI = ON</code>) como controlador hardware: 27 teclas (Canal 1), arpegiador (Canal 16), reloj MIDI, <code>Program Change</code> (escenas), <code>CC 64</code> Sustain, los 25 parámetros <code>P_*</code> por MIDI CC, <code>PLAY</code> (<code>CC 102</code>), <code>FREEZE</code> (<code>CC 103</code>), <code>NEXT</code> (<code>CC 104</code>) y página (<code>CC 105</code>).</td></tr>
     </tbody>
   </table>
 
@@ -1113,7 +1113,7 @@ Get-FileHash -Algorithm SHA256 .\\THE-GRID-VST-*-windows.zip</pre>
   <div class="grid">
     <div class="card"><h3>Motor DSP idéntico al FM-1</h3><p>Compilado directamente desde <code>app/dsp/grid.c</code> (sin duplicación) con resampling interno para sesiones 44.1 / 48 / 88.2 / 96 kHz.</p></div>
     <div class="card"><h3>26 parámetros + Escenas</h3><p>Todos los controles <code>P_*</code> automatizables desde el DAW (Cutoff, Pulse, Space, Detune, Pad, Swell, Release, Color, Pattern, Gate, Tone, Bass, Drive, Glide, Pump, Tempo, Root, Scale, Mode, Chorus, Delay, Time, Shimmer, Tune, MIDI, Octave), más 8 escenas, <strong>FREEZE</strong> y <strong>NEXT CHORD</strong>.</p></div>
-    <div class="card"><h3>MIDI y Sync con el DAW</h3><p>Entrada MIDI polifónica o <em>Smart TRON Chord</em>, <code>CC 1</code> (Mod), <code>CC 64</code> (Sustain), <code>CC 74</code> (Cutoff), <code>Program Change</code> (escenas), MIDI Out y sincronización opcional al BPM / Play-Stop del host.</p></div>
+    <div class="card"><h3>MIDI y Sync con el DAW</h3><p>Entrada MIDI polifónica o <em>Smart TRON Chord</em>, control completo desde un FM-1 físico (<code>GLO → MIDI = ON</code>: los 25 parámetros <code>P_*</code> por MIDI CC, <code>PLAY</code>/<code>FREEZE</code>/<code>NEXT</code>, teclas en Canal 1 y <code>Program Change</code>), <code>CC 64</code> Sustain, salida MIDI del arpegiador en Canal 16 y sincronización opcional al BPM / Play-Stop del host.</p></div>
     <div class="card"><h3>Interfaz HD en tiempo real</h3><p>Vista reactiva con arena de <strong>Light Cycles</strong>, espectro en vivo de 24 barras, acceso directo a los 5 módulos de síntesis, mini-teclado de 2 octavas y guardado completo de estado dentro de tus proyectos DAW.</p></div>
   </div>
 

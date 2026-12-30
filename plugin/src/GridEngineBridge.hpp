@@ -51,6 +51,10 @@ struct Telemetry {
     uint8_t  multipleInstances;
     uint8_t  uiClaimPending;
     uint8_t  ownerIdTag;
+    int16_t  par[P_NPARAMS];
+    uint8_t  playParam;
+    uint8_t  freezeParam;
+    uint32_t paramRev;
 };
 
 /* Single-engine atomic ownership (app/dsp/grid.c uses static globals for FM-1 RAM parity). */
@@ -68,7 +72,8 @@ bool popMidiOut(MidiPacket& out);
 
 /* Lock-free telemetry snapshot (written by audio thread, read by UI thread). */
 void publishTelemetry(uint8_t activeScene, uint8_t chordMode, uint8_t rootPc, uint8_t scaleIdx,
-                      uint8_t hostSync, int16_t tempo, bool hasMulti);
+                      uint8_t hostSync, int16_t tempo, bool hasMulti,
+                      const int16_t* par, uint8_t playParam, uint8_t freezeParam, uint32_t paramRev);
 void readTelemetry(Telemetry& out);
 
 } // namespace GridBridge
