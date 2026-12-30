@@ -300,6 +300,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download all platform packages
         uses: actions/download-artifact@v4
         with:
@@ -350,8 +354,13 @@ jobs:
           if [[ "${exists}" -eq 0 ]]; then
             FLAGS=()
             if [[ "${TARGET_TAG}" == *-* ]]; then FLAGS=(--prerelease --latest=false); fi
+            python3 tools/format_release_notes.py \
+              --tag "${TARGET_TAG}" \
+              --include-vst \
+              --repo "${GH_REPO}" \
+              --out /tmp/init-notes.md
             gh release create "${TARGET_TAG}" --title "THE GRID ${TARGET_TAG#v}" \
-              --notes "Release de THE GRID ${TARGET_TAG}." "${FLAGS[@]}"
+              --notes-file /tmp/init-notes.md "${FLAGS[@]}"
           fi
 
           gh release upload "${TARGET_TAG}" \
@@ -359,62 +368,10 @@ jobs:
             dist/THE-GRID-VST-SHA256SUMS.txt \
             --clobber
 
-          # Update release notes idempotently, separating Firmware FM-1 and VST3/CLAP/Standalone
-          python3 - "${TARGET_TAG}" <<'PY'
-          import json, os, re, subprocess, sys
-          tag = sys.argv[1]
-          ver = tag.lstrip("v")
-          raw = subprocess.check_output(
-              ["gh", "release", "view", tag, "--json", "body", "--jq", ".body"],
-              text=True,
-          )
-          section = f"""<!-- VST-NOTES-START -->
-          ---
-
-          ## Plugin DAW: THE GRID VST3 / CLAP / Standalone ({tag})
-
-          Página dedicada e instrucciones completas: **https://rexdoniz.github.io/theGrid-fm-1/vst/**
-
-          | Plataforma | Paquete | Contenido |
-          |---|---|---|
-          | **Windows (x64)** | `THE-GRID-VST-{tag}-windows.zip` | `.vst3` · `.clap` · `THE-GRID.exe` |
-          | **macOS (Universal arm64 + x64)** | `THE-GRID-VST-{tag}-macos.zip` | `.vst3` · `.clap` · `THE GRID.app` |
-          | **Linux (x64)** | `THE-GRID-VST-{tag}-linux.zip` | `.vst3` · `.clap` · `THE-GRID` |
-          | **Checksums** | `THE-GRID-VST-SHA256SUMS.txt` | Verificación SHA-256 de los 3 paquetes |
-
-          ### Cómo instalar el plugin (paso a paso)
-
-          #### Windows (x64)
-          1. Descarga y descomprime `THE-GRID-VST-{tag}-windows.zip`.
-          2. Copia `THE-GRID.vst3` a `C:\\Program Files\\Common Files\\VST3\\` y/o `THE-GRID.clap` a `C:\\Program Files\\Common Files\\CLAP\\`.
-          3. Abre tu DAW (Ableton Live, FL Studio, REAPER, Cubase, Bitwig, Studio One) y ejecuta un **re-escaneo de plugins**.
-          4. Para usarlo sin DAW, ejecuta directamente `THE-GRID.exe`.
-
-          #### macOS (Universal arm64 + x64)
-          1. Descarga y descomprime `THE-GRID-VST-{tag}-macos.zip`.
-          2. Copia `THE-GRID.vst3` a `~/Library/Audio/Plug-Ins/VST3/`, `THE-GRID.clap` a `~/Library/Audio/Plug-Ins/CLAP/` y/o `THE GRID.app` a `/Applications/`.
-          3. Si Gatekeeper muestra aviso (compilación con firma ad-hoc), ejecuta en Terminal:
-             ```sh
-             xattr -cr ~/Library/Audio/Plug-Ins/VST3/THE-GRID.vst3
-             xattr -cr ~/Library/Audio/Plug-Ins/CLAP/THE-GRID.clap
-             xattr -cr "/Applications/THE GRID.app"
-             ```
-          4. Abre tu DAW y realiza un **re-escaneo de plugins** (o abre `THE GRID.app` directamente).
-
-          #### Linux (x64)
-          1. Descarga y descomprime `THE-GRID-VST-{tag}-linux.zip`.
-          2. Copia `THE-GRID.vst3` a `~/.vst3/` y/o `THE-GRID.clap` a `~/.clap/`.
-          3. Re-escanea plugins en tu DAW, o ejecuta `./THE-GRID` directamente como Standalone (ALSA / PulseAudio / JACK).
-
-          - **Verificación opcional:** valida la descarga con `THE-GRID-VST-SHA256SUMS.txt` (`sha256sum -c` en macOS/Linux o `Get-FileHash` en PowerShell).
-          - **Incluye:** mismo motor DSP `app/dsp/grid.c` a 44.1 kHz con resampling interno (`44.1 / 48 / 88.2 / 96 kHz`), 26 parámetros automatizables, 8 escenas TRON, MIDI Poly/Smart Chord, `FREEZE`, `NEXT CHORD` y sync opcional al BPM/transporte del DAW.
-          <!-- VST-NOTES-END -->"""
-          pat = re.compile(r"<!-- VST-NOTES-START -->.*?<!-- VST-NOTES-END -->", re.S)
-          if pat.search(raw):
-              updated = pat.sub(section, raw)
-          else:
-              updated = raw.rstrip() + "\n\n" + section + "\n"
-          with open("/tmp/release-body.md", "w", encoding="utf-8") as f:
-              f.write(updated)
-          subprocess.check_call(["gh", "release", "edit", tag, "--notes-file", "/tmp/release-body.md"])
-          PY
+          # Update the compact VST package summary block idempotently (no repeated tutorials)
+          gh release view "${TARGET_TAG}" --json body --jq '.body' > /tmp/current-body.md
+          python3 tools/format_release_notes.py \
+            --tag "${TARGET_TAG}" \
+            --patch-vst /tmp/current-body.md \
+            --out /tmp/release-body.md
+          gh release edit "${TARGET_TAG}" --notes-file /tmp/release-body.md

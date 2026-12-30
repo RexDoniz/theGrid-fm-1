@@ -5,9 +5,9 @@ Sintetizador cinematográfico inspirado en *TRON: Legacy* para el **M-VAVE FM-1*
 ![THE GRID — Arena Light Cycles](docs/img/screen-grid.png)
 
 - **Emulador en el navegador** (sin FM-1): <https://rexdoniz.github.io/theGrid-fm-1/emu/>
-- **Plugin DAW (VST3 / CLAP / Standalone):** <https://rexdoniz.github.io/theGrid-fm-1/vst/>
-- **Instalador web y guía de flasheo** (Chrome / Edge por USB): <https://rexdoniz.github.io/theGrid-fm-1/>
-- **Descargas (`.fwsc` / `.rfm1` / VST):** [Releases](https://github.com/RexDoniz/theGrid-fm-1/releases)
+- **Plugin DAW (VST3 / CLAP / Standalone):** <https://rexdoniz.github.io/theGrid-fm-1/vst/> · [Guía de instalación](https://rexdoniz.github.io/theGrid-fm-1/vst/#instalacion)
+- **Instalador web y guía de flasheo FM-1** (Chrome / Edge por USB): <https://rexdoniz.github.io/theGrid-fm-1/#instalar-fm1>
+- **Descargas y novedades:** [Releases](https://github.com/RexDoniz/theGrid-fm-1/releases) · [Historial de versiones](CHANGELOG.md)
 
 ## Motor sonoro
 

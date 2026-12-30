@@ -1,0 +1,26 @@
+# Historial de cambios — THE GRID
+
+Todas las mejoras y correcciones relevantes de **THE GRID** (Firmware **M-VAVE FM-1** y Plugin DAW **VST3 / CLAP / Standalone**).
+
+Las guías permanentes de instalación están en:
+- **Firmware FM-1:** <https://rexdoniz.github.io/theGrid-fm-1/#instalar-fm1> · [Instalador web](https://rexdoniz.github.io/theGrid-fm-1/install/)
+- **Plugin DAW (VST3 / CLAP / Standalone):** <https://rexdoniz.github.io/theGrid-fm-1/vst/#instalacion>
+
+## [0.3.2] - 2026-12-30
+- **Corregido (Firmware FM-1 y Plugin DAW):** Resuelto el bloqueo por acumulación DC en la Reverb Dattorro con *Shimmer* alto (especialmente en `SEA OF SIM`) que dejaba el sintetizador sin audio tras varios minutos hasta reiniciar; añadidos filtros pasa-altos / bloqueadores de DC (~18 Hz en tanques y delay, ~240 Hz en shimmer), limitador suave de tanque y calibración de realimentación en `app/dsp/grid.c`, más prueba de regresión de estabilidad prolongada en `tests/host/grid_test.c`.
+- **Corregido (Plugin Standalone Windows):** Compilación con MinGW-w64 UCRT64 y `FORCE_NATIVE_AUDIO_FALLBACK` + enlace estático del runtime; `THE-GRID.exe` ahora usa audio WASAPI y MIDI WinMM nativos sin requerir JACK ni DLLs externas.
+
+## [0.3.1] - 2026-12-30
+- **Unificado:** Primera versión unificada con firmware FM-1 (`tron-0.3.1.fwsc` / `.rfm1`) y binarios completos del plugin DAW (**VST3**, **CLAP** y **Standalone**) para Windows x64, macOS Universal (`arm64` + `x86_64`) y Linux x64 publicados en el mismo Release.
+- **Sitio web y CI:** Corregido el flujo de compilación multiplataforma en `.github/workflows/release-vst.yml`, añadido historial en vivo (`#novedades`) en GitHub Pages y notas de versión desplegables en `/vst/`.
+
+## [0.3.0] - 2026-12-30
+- **Añadido (Plugin DAW):** Versión **VST3 / CLAP / Standalone** en `plugin/` compartiendo directamente el motor DSP `app/dsp/grid.c` (sin duplicación), con resampling cúbico interno (`44.1 / 48 / 88.2 / 96 kHz`), 26 parámetros automatizables, 8 escenas TRON, MIDI Poly/Smart Chord, `FREEZE`, `NEXT CHORD`, sincronización con el DAW e interfaz vectorial a 60 FPS.
+- **Añadido (GitHub Pages):** Apartado dedicado `/vst/` con descargas dinámicas desde GitHub Releases y rediseño visual animado para la portada.
+
+## [0.2.0] - 2026-12-30
+- **Añadido (Firmware FM-1):** Animación y audio procedural de encendido estilo televisor CRT de los 80, arranque en pausa por defecto con LED `PLAY` sincronizado y soporte ampliado de MIDI CC (`CC 1` Mod, `CC 64` Sustain, `CC 74` Cutoff, `Program Change`).
+- **Mejorado (Audio y seguridad):** Protección automática de la bocina interna (techo seguro y filtro pasa-altos suave, manteniendo rango completo en audífonos/línea) y soporte de puertos Web MIDI en el emulador del navegador.
+
+## [0.1.0] - 2026-12-29
+- **Lanzamiento inicial:** Sintetizador cinematográfico **THE GRID** para M-VAVE FM-1 con motor DSP de 5 capas (`Legacy Pad`, `Grid Bass`, `Light Pulse`, `Data Sparks`, `Digital Cathedral`), 8 escenas, pantalla reactiva Light Cycles de 240×240, emulador WebAssembly e instalador web por USB-MIDI.
