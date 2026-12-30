@@ -7,10 +7,13 @@ name: Build and release THE GRID VST
 on:
   push:
     tags: ['v[0-9]*']
+    branches: [main]
+    paths:
+      - '.github/workflows/release-vst.yml'
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional existing/new release tag to upload VST packages to (e.g. v0.2.0)"
+        description: "Optional existing/new release tag to upload VST packages to (e.g. v0.4.0)"
         required: false
         default: ""
         type: string
@@ -23,8 +26,79 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  resolve:
+    name: Resolve target release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      should_run: ${{ steps.pick.outputs.should_run }}
+      tag: ${{ steps.pick.outputs.tag }}
+      ver: ${{ steps.pick.outputs.ver }}
+      publish: ${{ steps.pick.outputs.publish }}
+      checkout_ref: ${{ steps.pick.outputs.checkout_ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release target
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+            echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "checkout_ref=${TAG}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ -n "${{ inputs.release_tag }}" ]]; then
+              TAG="${{ inputs.release_tag }}"
+              REF="${GITHUB_SHA}"
+              if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+                REF="${TAG}"
+              fi
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+              echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+              echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              echo "checkout_ref=${REF}" >> "$GITHUB_OUTPUT"
+            else
+              VER="$(grep -oE 'GRID_PLUGIN_VER_STR\s+"[^"]+"' plugin/src/DistrhoPluginInfo.h | grep -oE '"[^"]+"' | tr -d '"')"
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+              echo "tag=v${VER}-dev" >> "$GITHUB_OUTPUT"
+              echo "ver=${VER}-dev" >> "$GITHUB_OUTPUT"
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              echo "checkout_ref=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            # Push to main touching this workflow: auto-recover missing VST zips on latest release
+            latest_tag="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
+            if [[ -n "${latest_tag}" ]]; then
+              cnt="$(gh release view "${latest_tag}" --json assets --jq '[.assets[].name | select(startswith("THE-GRID-VST-") and endswith(".zip"))] | length' 2>/dev/null || echo 0)"
+              if [[ "${cnt}" -lt 3 ]]; then
+                echo "Auto-recovering VST packages for ${latest_tag} (currently ${cnt}/3 zips)"
+                echo "should_run=true" >> "$GITHUB_OUTPUT"
+                echo "tag=${latest_tag}" >> "$GITHUB_OUTPUT"
+                echo "ver=${latest_tag#v}" >> "$GITHUB_OUTPUT"
+                echo "publish=true" >> "$GITHUB_OUTPUT"
+                echo "checkout_ref=${latest_tag}" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              echo "Latest release ${latest_tag} already has ${cnt}/3 VST zips; skipping."
+            fi
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build (${{ matrix.platform }})
+    needs: resolve
+    if: ${{ needs.resolve.outputs.should_run == 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -41,24 +115,15 @@ jobs:
       - name: Checkout repository with submodules
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.resolve.outputs.checkout_ref }}
           submodules: recursive
 
       - name: Resolve version label
         id: ver
         shell: bash
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-            echo "ver=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            TAG="${{ inputs.release_tag }}"
-            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-            echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
-          else
-            VER="$(grep -oE 'GRID_PLUGIN_VER_STR\s+"[^"]+"' plugin/src/DistrhoPluginInfo.h | grep -oE '"[^"]+"' | tr -d '"')"
-            echo "tag=v${VER}-dev" >> "$GITHUB_OUTPUT"
-            echo "ver=${VER}-dev" >> "$GITHUB_OUTPUT"
-          fi
+          echo "tag=${{ needs.resolve.outputs.tag }}" >> "$GITHUB_OUTPUT"
+          echo "ver=${{ needs.resolve.outputs.ver }}" >> "$GITHUB_OUTPUT"
 
       - name: Cache DPF source
         id: dpf-cache
@@ -295,18 +360,21 @@ jobs:
 
   release:
     name: Publish VST artifacts to GitHub Release
-    needs: build
+    needs: [resolve, build]
+    if: ${{ always() && needs.resolve.outputs.should_run == 'true' && needs.resolve.outputs.publish == 'true' && (needs.build.result == 'success' || needs.build.result == 'failure' || needs.build.result == 'cancelled') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.resolve.outputs.checkout_ref }}
           fetch-depth: 0
 
       - name: Download all platform packages
         uses: actions/download-artifact@v4
         with:
+          pattern: vst-*
           path: dist
           merge-multiple: true
 
@@ -314,8 +382,14 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          ls -lh THE-GRID-VST-*.zip
-          sha256sum THE-GRID-VST-*.zip > THE-GRID-VST-SHA256SUMS.txt
+          shopt -s nullglob
+          zips=(THE-GRID-VST-*.zip)
+          if (( ${#zips[@]} == 0 )); then
+            echo "FAIL: no VST zip artifacts downloaded."
+            exit 1
+          fi
+          ls -lh "${zips[@]}"
+          sha256sum "${zips[@]}" > THE-GRID-VST-SHA256SUMS.txt
           cat THE-GRID-VST-SHA256SUMS.txt
 
       - name: Upload combined VST release artifact
@@ -330,14 +404,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TARGET_TAG: ${{ needs.resolve.outputs.tag }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TARGET_TAG="${GITHUB_REF_NAME}"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            TARGET_TAG="${{ inputs.release_tag }}"
-          else
-            echo "Manual run without release_tag: skipping GitHub Release upload."
+          if [[ -z "${TARGET_TAG}" ]]; then
+            echo "No target release tag: skipping GitHub Release upload."
             exit 0
           fi
 
@@ -363,8 +434,10 @@ jobs:
               --notes-file /tmp/init-notes.md "${FLAGS[@]}"
           fi
 
+          shopt -s nullglob
+          zips=(dist/THE-GRID-VST-*.zip)
           gh release upload "${TARGET_TAG}" \
-            dist/THE-GRID-VST-*.zip \
+            "${zips[@]}" \
             dist/THE-GRID-VST-SHA256SUMS.txt \
             --clobber
 
@@ -375,3 +448,8 @@ jobs:
             --patch-vst /tmp/current-body.md \
             --out /tmp/release-body.md
           gh release edit "${TARGET_TAG}" --notes-file /tmp/release-body.md
+
+          if (( ${#zips[@]} < 3 )); then
+            echo "WARNING: only ${#zips[@]}/3 platforms built (partial upload succeeded); re-run failed build job to complete."
+            exit 1
+          fi
