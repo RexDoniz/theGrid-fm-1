@@ -1,0 +1,2033 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0
+     THE GRID: TRON: Legacy Special Edition Web Emulator for M-VAVE FM-1
+     Built on fm1-base (Copyright (C) 2026 Charles Vestal & Henri David) -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THE GRID ({{NAME}}) &mdash; M-VAVE FM-1 TRON: Legacy Synth Emulator</title>
+<meta name="description" content="THE GRID ({{NAME}}) para el M-VAVE FM-1 en el navegador: el mismo firmware C en WebAssembly con chasis edici&oacute;n especial TRON: Legacy, audio en tiempo real y WebMIDI.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+:root {
+  --bg: #000000;
+  --abyss: #010813;
+  --panel-bg: rgba(4, 15, 26, 0.86);
+  --panel-hi: rgba(8, 28, 46, 0.94);
+  --glass: rgba(3, 12, 22, 0.78);
+  --grid: #003b5c;
+  --grid-hi: #0080b2;
+  --cyan: #00f0ff;
+  --cyan-hot: #d7feff;
+  --cyan-dim: rgba(0, 240, 255, 0.24);
+  --clu: #ff6a00;
+  --clu-hot: #ffe8b9;
+  --clu-dim: rgba(255, 106, 0, 0.26);
+  --text: #e4faff;
+  --muted: #6da3c0;
+  --bad: #ff5b4d;
+  --focus: #00f0ff;
+  /* Override fm1panel.js default LED colours */
+  --panel-lit: #00f0ff;
+  --panel-lit-ink: #02121c;
+  --panel-lit-white: #00f0ff;
+  --panel-lit-black: #ff6a00;
+  --panel-dim: #083347;
+  --panel-dim-white: #0b3c52;
+  --panel-dim-black: #3a1a07;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 15px/1.5 "Barlow", "Helvetica Neue", Arial, sans-serif;
+  overflow-x: hidden;
+}
+
+/* ---------------- Immersive 3D TRON Perspective Environment (pure CSS, 0% JS CPU) ---------------- */
+.tron-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 42% at 50% -4%, rgba(0, 240, 255, 0.14), transparent 65%),
+    radial-gradient(ellipse 46% 30% at 84% 12%, rgba(255, 106, 0, 0.08), transparent 65%),
+    linear-gradient(180deg, #00040c 0%, #000814 38%, #000205 62%, #000000 100%);
+}
+.tron-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 56%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, rgba(0, 59, 92, 0.5) 14%, rgba(0, 240, 255, 0.85) 50%, rgba(255, 106, 0, 0.48) 78%, transparent 100%);
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.45), 0 0 42px rgba(0, 128, 178, 0.3);
+  opacity: 0.55;
+}
+.tron-floor {
+  position: absolute;
+  left: -35%;
+  right: -35%;
+  top: 56%;
+  bottom: -24%;
+  transform-origin: 50% 0%;
+  transform: perspective(520px) rotateX(68deg);
+  background-image:
+    linear-gradient(to right, rgba(0, 59, 92, 0.62) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 59, 92, 0.62) 1px, transparent 1px),
+    linear-gradient(to right, rgba(0, 240, 255, 0.14) 1px, transparent 1px);
+  background-size: 56px 56px, 56px 56px, 280px 280px;
+  background-position: 50% 0;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.35) 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.35) 62%, transparent 100%);
+}
+.tron-scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.16) 3px 4px);
+  opacity: 0.35;
+}
+
+/* ---------------- Page Shell & Header ---------------- */
+.stage {
+  position: relative;
+  z-index: 1;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 16px 48px;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin-bottom: 16px;
+  padding: 12px 18px;
+  background: linear-gradient(135deg, rgba(3, 15, 26, 0.9), rgba(2, 8, 16, 0.85));
+  border: 1px solid rgba(0, 128, 178, 0.55);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.08), inset 0 1px 0 rgba(0, 240, 255, 0.22);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.brand-mark {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 0 8px rgba(0, 240, 255, 0.55));
+}
+.brand-copy { min-width: 0; }
+.brand h1 {
+  margin: 0;
+  font: 700 clamp(1.55rem, 3vw, 2.05rem)/1 "Barlow Semi Condensed", "Barlow", sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cyan-hot);
+  text-shadow: 0 0 12px rgba(0, 240, 255, 0.65), 0 0 28px rgba(0, 128, 178, 0.4);
+}
+.brand .subtitle {
+  margin: 3px 0 0;
+  font: 600 0.78rem/1.2 "Barlow Semi Condensed", "Barlow", sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--clu);
+}
+.brand .subtitle span { color: var(--muted); }
+
+.hdr-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  font: 600 0.76rem/1.1 "Barlow Semi Condensed", "Barlow", sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: rgba(2, 10, 19, 0.9);
+  border: 1px solid rgba(0, 59, 92, 0.9);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
+.pill .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #23475c;
+  box-shadow: none;
+}
+.pill.on { color: var(--cyan-hot); border-color: rgba(0, 240, 255, 0.65); }
+.pill.on .dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.pill.amber { color: var(--clu-hot); border-color: rgba(255, 106, 0, 0.75); }
+.pill.amber .dot { background: var(--clu); box-shadow: 0 0 8px var(--clu); }
+
+.tron-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 600 0.8rem/1 "Barlow Semi Condensed", "Barlow", sans-serif;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--cyan-hot);
+  background: rgba(4, 22, 36, 0.9);
+  border: 1px solid rgba(0, 128, 178, 0.75);
+  padding: 7px 12px;
+  min-height: 32px;
+  cursor: pointer;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  transition: border-color 0.14s, background 0.14s, color 0.14s, box-shadow 0.14s;
+}
+.tron-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.14);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.22);
+}
+.tron-btn[aria-pressed="true"], .tron-btn.active {
+  background: rgba(0, 240, 255, 0.22);
+  border-color: var(--cyan);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.34);
+}
+.tron-btn.clu:hover, .tron-btn.clu.active {
+  border-color: var(--clu);
+  background: rgba(255, 106, 0, 0.22);
+  color: var(--clu-hot);
+  box-shadow: 0 0 16px rgba(255, 106, 0, 0.35);
+}
+
+.turn {
+  display: none;
+  margin: 0 0 10px;
+  padding: 7px 12px;
+  font-size: 0.86rem;
+  color: var(--clu-hot);
+  background: rgba(255, 106, 0, 0.1);
+  border: 1px solid rgba(255, 106, 0, 0.45);
+}
+@media (orientation: portrait) and (max-width: 700px) { .turn { display: block; } }
+
+/* ---------------- FM-1 Hardware Stage ---------------- */
+.chassis-frame {
+  position: relative;
+  padding: 10px;
+  background: radial-gradient(circle at 50% 25%, rgba(0, 240, 255, 0.08), rgba(0, 0, 0, 0.6) 72%);
+  border: 1px solid rgba(0, 59, 92, 0.72);
+  clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 22px, 100% calc(100% - 22px), calc(100% - 22px) 100%, 22px 100%, 0 calc(100% - 22px), 0 22px);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85), 0 0 36px rgba(0, 240, 255, 0.07);
+}
+.chassis-frame.frozen {
+  border-color: rgba(255, 106, 0, 0.6);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85), 0 0 42px rgba(255, 106, 0, 0.14);
+}
+
+.devicebox {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: var(--grid-hi) #020810;
+}
+.device {
+  position: relative;
+  width: 100%;
+  min-width: 580px;
+  aspect-ratio: 1000 / 640;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.device svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Crisp 240x240 LCD with subtle TRON neon bloom */
+.device canvas {
+  position: absolute;
+  left: 31.8%;
+  top: 9.6875%;
+  width: 20%;
+  height: 31.25%;
+  background: #000000;
+  border-radius: 3px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  box-shadow:
+    0 0 0 1px rgba(0, 240, 255, 0.68),
+    0 0 14px rgba(0, 240, 255, 0.34),
+    0 0 34px rgba(0, 128, 178, 0.22);
+  transition: box-shadow 0.2s ease;
+}
+.device.frozen canvas {
+  box-shadow:
+    0 0 0 1px rgba(255, 106, 0, 0.82),
+    0 0 16px rgba(255, 106, 0, 0.42),
+    0 0 38px rgba(255, 106, 0, 0.24);
+}
+
+.hit {
+  position: absolute;
+  touch-action: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 10px;
+}
+.hit.knob { cursor: ns-resize; border-radius: 50%; }
+.hit:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(0, 240, 255, 0.18);
+}
+
+/* ---------------- TRON Special Edition SVG Panel Styles (overrides fm1panel.js) ---------------- */
+.ctl { cursor: pointer; }
+.ctl.knob { cursor: ns-resize; }
+
+/* Knobs */
+#panel .knobface {
+  fill: url(#tron-knob-grad);
+  stroke: #0e3852;
+  stroke-width: 2;
+  transition: stroke 0.12s;
+}
+#panel .knob.turning .knobface {
+  stroke: var(--cyan);
+}
+#panel .knob.turning-clu .knobface {
+  stroke: var(--clu);
+}
+#panel .knob .ring {
+  stroke: var(--cyan);
+  stroke-width: 2.6;
+  transition: opacity 0.14s ease-out;
+}
+#panel .knob.turning .ring {
+  opacity: 0.95 !important;
+  filter: drop-shadow(0 0 5px rgba(0, 240, 255, 0.85));
+}
+#panel .knob.turning-clu .ring {
+  stroke: var(--clu);
+  opacity: 0.98 !important;
+  filter: drop-shadow(0 0 6px rgba(255, 106, 0, 0.9));
+}
+#panel .knob-ind {
+  stroke: var(--cyan-hot);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+#panel .knob.turning .knob-ind {
+  stroke: var(--cyan);
+}
+#panel .knob.turning-clu .knob-ind {
+  stroke: var(--clu-hot);
+}
+
+/* Buttons: dark obsidian glass + neon LED rail */
+#panel .btnface {
+  fill: url(#tron-btn-grad);
+  stroke: #0b3c57;
+  stroke-width: 1.5;
+  transition: fill 0.07s, stroke 0.07s, filter 0.07s;
+}
+#panel .btn-led {
+  fill: #082334;
+  transition: fill 0.07s, opacity 0.07s;
+}
+#panel text.btn {
+  fill: #cfeef9;
+  font-family: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+}
+#panel text.sub-lbl {
+  fill: #4fa2c4;
+  font-family: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+  letter-spacing: 0.08em;
+}
+
+/* REC / FREEZE special Clu amber trim */
+#panel .btn-rec .btnface { stroke: rgba(255, 106, 0, 0.55); }
+#panel .btn-rec text.sub-lbl { fill: #ff8c38; }
+#panel .btn-rec .btn-led { fill: #3c1805; }
+#panel .btn-edit text.sub-lbl { fill: #ff9d4d; }
+
+/* Button LED states: dim, lit, play-green, rec-amber, held, latched */
+#panel .dim .btnface {
+  fill: #072233;
+  stroke: #0d5a7d;
+  opacity: 1;
+}
+#panel .dim .btn-led {
+  fill: #009fc4;
+  opacity: var(--dimop, 0.55);
+}
+#panel .dim.btn-rec .btn-led {
+  fill: #b84d06;
+  opacity: var(--dimop, 0.55);
+}
+
+#panel .lit .btnface {
+  fill: url(#tron-btn-lit);
+  stroke: #00f0ff;
+  stroke-width: 1.8;
+}
+#panel .lit .btn-led {
+  fill: #d7feff;
+  opacity: 1;
+}
+#panel .lit text.btn { fill: #ffffff; }
+#panel .lit text.sub-lbl { fill: #00f0ff; }
+
+/* PLAY button live pulse (LED_PLAY_GREEN bit 14 -> cyan; bit 10 when frozen -> Clu amber) */
+#panel .play-dim .btnface {
+  fill: #052838;
+  stroke: #009bb5;
+}
+#panel .play-dim .btn-led {
+  fill: #00b8d4;
+  opacity: 0.65;
+}
+#panel .play-lit .btnface {
+  fill: url(#tron-btn-lit);
+  stroke: #00f0ff;
+  stroke-width: 2;
+}
+#panel .play-lit .btn-led {
+  fill: #d7feff;
+  opacity: 1;
+}
+#panel .play-lit text.btn { fill: #ffffff; }
+#panel .play-lit text.sub-lbl { fill: #00f0ff; }
+
+#panel .btn-rec.lit .btnface,
+#panel .play-amber .btnface {
+  fill: url(#tron-btn-amber);
+  stroke: #ff6a00;
+  stroke-width: 2;
+}
+#panel .btn-rec.lit .btn-led,
+#panel .play-amber .btn-led {
+  fill: #ffe8b9;
+  opacity: 1;
+}
+#panel .btn-rec.lit text.btn,
+#panel .play-amber text.btn { fill: #fff6e5; }
+#panel .btn-rec.lit text.sub-lbl,
+#panel .play-amber text.sub-lbl { fill: #ffae5c; }
+
+#panel .held .btnface {
+  stroke: #d7feff;
+  stroke-width: 2.5;
+}
+#panel .latched .btnface {
+  stroke: #ff6a00;
+  stroke-width: 2.6;
+}
+
+/* ---------------- Capacitive 27-Key Keybed (Dark Obsidian Glass + Cyan/Clu LEDs) ---------------- */
+#panel .keyface.white {
+  fill: url(#tron-key-w);
+  stroke: #0d4563;
+  stroke-width: 1.4;
+  transition: fill 0.05s, stroke 0.05s;
+}
+#panel .keyface.black {
+  fill: url(#tron-key-b);
+  stroke: #173549;
+  stroke-width: 1.3;
+  transition: fill 0.05s, stroke 0.05s;
+}
+#panel .key-led.white { fill: #08293b; transition: fill 0.05s, opacity 0.05s; }
+#panel .key-led.black { fill: #1d1613; transition: fill 0.05s, opacity 0.05s; }
+
+/* Dim guide LEDs (scale / active chord notes) */
+#panel .dim .keyface.white {
+  fill: #072d40;
+  stroke: #0092b8;
+  opacity: 1;
+}
+#panel .dim .key-led.white {
+  fill: #00d4eb;
+  opacity: var(--dimop, 0.62);
+}
+#panel .dim .keyface.black {
+  fill: #271206;
+  stroke: #b84c06;
+  opacity: 1;
+}
+#panel .dim .key-led.black {
+  fill: #ff7a1c;
+  opacity: var(--dimop, 0.65);
+}
+
+/* Lit active LEDs (arp hit / playing note / boot sweep) */
+#panel .lit .keyface.white {
+  fill: url(#tron-key-w-lit);
+  stroke: #d7feff;
+  stroke-width: 2;
+}
+#panel .lit .key-led.white {
+  fill: #ffffff;
+  opacity: 1;
+}
+#panel .lit .keyface.black {
+  fill: url(#tron-key-b-lit);
+  stroke: #ffe8b9;
+  stroke-width: 2;
+}
+#panel .lit .key-led.black {
+  fill: #ffe8b9;
+  opacity: 1;
+}
+
+/* Held & Latched keys */
+#panel .held .keyface.white {
+  stroke: #ffffff;
+  stroke-width: 2.8;
+}
+#panel .held .keyface.black {
+  stroke: #ffe8b9;
+  stroke-width: 2.8;
+}
+#panel .latched .keyface {
+  stroke: #ff6a00;
+  stroke-width: 2.8;
+  stroke-dasharray: 7 3;
+}
+
+#panel text.key-hint {
+  fill: rgba(125, 188, 218, 0.56);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.device.show-hints #panel text.key-hint { opacity: 1; }
+#panel .lit text.key-hint { fill: #021824; }
+#panel .lit .key-hint-b { fill: #260d00; }
+
+/* ---------------- Switch-On Overlay ---------------- */
+.start {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 44%, rgba(0, 26, 44, 0.72), rgba(0, 4, 10, 0.84));
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  border-radius: 26px;
+}
+.start[hidden] { display: none; }
+.start-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 32px;
+  background: rgba(2, 11, 20, 0.92);
+  border: 1px solid rgba(0, 240, 255, 0.65);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+  box-shadow: 0 0 38px rgba(0, 240, 255, 0.22);
+  text-align: center;
+}
+.start-kicker {
+  font: 600 0.76rem/1 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--clu);
+}
+.start button {
+  font: 700 1.2rem/1 "Barlow Semi Condensed", "Barlow", sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 13px 34px;
+  border: 1px solid var(--cyan);
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.25), rgba(0, 96, 138, 0.55));
+  color: var(--cyan-hot);
+  cursor: pointer;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  box-shadow: 0 0 22px rgba(0, 240, 255, 0.35), inset 0 0 12px rgba(0, 240, 255, 0.2);
+  transition: transform 0.14s, box-shadow 0.14s, border-color 0.14s;
+}
+.start button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--cyan-hot);
+  box-shadow: 0 0 30px rgba(0, 240, 255, 0.55);
+}
+.start button:disabled { opacity: 0.65; cursor: progress; }
+.start-sub {
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+/* ---------------- Control & Telemetry Bar (.bar + midi.js compatible) ---------------- */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--panel-bg);
+  border: 1px solid var(--grid);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.bar button, .speak button {
+  font: 600 0.8rem/1 "Barlow Semi Condensed", "Barlow", sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan-hot);
+  background: rgba(4, 21, 35, 0.92);
+  border: 1px solid rgba(0, 128, 178, 0.72);
+  padding: 6px 12px;
+  min-height: 32px;
+  cursor: pointer;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  transition: border-color 0.14s, background 0.14s;
+}
+.bar button:hover, .speak button:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.14);
+}
+.bar button[aria-pressed="true"] {
+  background: rgba(255, 106, 0, 0.24);
+  border-color: var(--clu);
+  color: var(--clu-hot);
+}
+.speak button:disabled { opacity: 0.4; cursor: default; }
+
+.bar .keys {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.bar input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--cyan);
+  cursor: pointer;
+}
+.bar .midi {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.bar .midi select {
+  font: 500 0.82rem/1.2 "Barlow", sans-serif;
+  color: var(--cyan-hot);
+  background: #020c16;
+  border: 1px solid rgba(0, 128, 178, 0.8);
+  padding: 4px 8px;
+  min-height: 30px;
+  max-width: 180px;
+}
+.bar .cpu {
+  margin-left: auto;
+  font: 600 0.8rem/1 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--cyan);
+}
+#status { color: var(--text); font-weight: 500; }
+#alert { color: var(--bad); font-weight: 600; flex-basis: 100%; }
+#alert:empty { display: none; }
+
+/* ---------------- Interactive Scene Reference Card & Quick Actions ---------------- */
+.deck {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.panel-card {
+  background: var(--panel-bg);
+  border: 1px solid var(--grid);
+  padding: 14px 16px;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgba(0, 59, 92, 0.8);
+}
+.card-head h2 {
+  margin: 0;
+  font: 700 0.96rem/1.1 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.card-head .hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.scenes-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+@media (max-width: 900px) { .scenes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 500px) { .scenes-grid { grid-template-columns: 1fr; } }
+
+.scene-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  padding: 10px 12px;
+  background: rgba(2, 10, 19, 0.86);
+  border: 1px solid rgba(0, 59, 92, 0.85);
+  color: var(--text);
+  cursor: pointer;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transition: border-color 0.14s, background 0.14s, transform 0.12s, box-shadow 0.14s;
+}
+.scene-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.09);
+  transform: translateY(-1px);
+}
+.scene-btn.active {
+  border-color: var(--cyan);
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.18), rgba(0, 59, 92, 0.4));
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.18);
+}
+.scene-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.scene-num {
+  font: 700 0.76rem/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--clu);
+}
+.scene-bpm {
+  font: 600 0.74rem/1 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.06em;
+  color: var(--cyan);
+}
+.scene-name {
+  font: 700 0.98rem/1.15 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--cyan-hot);
+}
+.scene-meta {
+  font-size: 0.77rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+/* ---------------- Collapsible Guides (Keyboard + Screen Reader) ---------------- */
+.extras-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+details.tron-details {
+  background: var(--panel-bg);
+  border: 1px solid var(--grid);
+  padding: 11px 15px;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+details.tron-details summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+details.tron-details summary::-webkit-details-marker { display: none; }
+details.tron-details summary h2 {
+  margin: 0;
+  font: 700 0.92rem/1.2 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+details.tron-details summary::after {
+  content: "+";
+  font: 700 1.1rem/1 ui-monospace, monospace;
+  color: var(--clu);
+}
+details.tron-details[open] summary {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(0, 59, 92, 0.75);
+}
+details.tron-details[open] summary::after { content: "-"; }
+
+.kbd-list {
+  display: grid;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.kbd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(0, 59, 92, 0.5);
+}
+.kbd-row:last-child { border-bottom: 0; }
+.kbd-row strong {
+  font: 600 0.82rem/1.2 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+kbd {
+  display: inline-block;
+  font: 600 0.78rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--cyan-hot);
+  background: rgba(0, 59, 92, 0.45);
+  border: 1px solid rgba(0, 128, 178, 0.7);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+kbd.clu {
+  color: var(--clu-hot);
+  background: rgba(255, 106, 0, 0.2);
+  border-color: rgba(255, 106, 0, 0.65);
+}
+
+/* Screen Reader (fm1-reader) */
+.speak fieldset { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.speak legend { font: 600 0.78rem/1 "Barlow Semi Condensed", sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 0; margin: 0 0 6px; }
+.speak label { display: inline-flex; gap: 6px; align-items: center; font-size: 0.86rem; color: var(--text); cursor: pointer; }
+.speak input { width: 15px; height: 15px; accent-color: var(--cyan); }
+.speak .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+#said {
+  font-size: 1rem;
+  color: var(--cyan-hot);
+  background: rgba(0, 8, 16, 0.72);
+  border: 1px solid rgba(0, 59, 92, 0.7);
+  padding: 6px 10px;
+  margin: 4px 0 0;
+  min-height: 2.1em;
+  overflow-wrap: anywhere;
+}
+#said:empty::before { content: "Sin lectura todav\00eda."; color: var(--muted); font-size: 0.88rem; }
+
+.foot {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.foot a { color: var(--cyan); text-decoration: none; }
+.foot a:hover { text-decoration: underline; }
+
+/* Fullscreen adjustments */
+:fullscreen .stage { max-width: 1280px; padding-block: 12px 24px; }
+:fullscreen .tron-bg { background-color: #000; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tron-btn, .scene-btn, .start button, #panel .btnface, #panel .keyface { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="tron-bg" aria-hidden="true">
+  <div class="tron-horizon"></div>
+  <div class="tron-floor"></div>
+  <div class="tron-scanlines"></div>
+</div>
+
+<div class="stage" id="stage">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <polygon points="16,4 48,4 60,16 60,48 48,60 16,60 4,48 4,16" fill="#03101c" stroke="#00f0ff" stroke-width="2.2"/>
+        <circle cx="32" cy="32" r="20" fill="none" stroke="#0080b2" stroke-width="2" stroke-dasharray="22 6"/>
+        <circle cx="32" cy="32" r="13" fill="none" stroke="#00f0ff" stroke-width="2.4" stroke-dasharray="18 5"/>
+        <circle cx="32" cy="32" r="5" fill="none" stroke="#ff6a00" stroke-width="2.2"/>
+      </svg>
+      <div class="brand-copy">
+        <h1>THE GRID</h1>
+        <p class="subtitle">M-VAVE FM-1 <span>//</span> CINEMATIC SYNTH EMULATOR</p>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <span class="pill" id="audio-pill"><span class="dot"></span><span id="audio-pill-txt">AUDIO: STANDBY</span></span>
+      <span class="pill" id="midi-pill"><span class="dot"></span><span id="midi-pill-txt">WEBMIDI: IDLE</span></span>
+      <button type="button" class="tron-btn" id="fullscreen" aria-pressed="false">Pantalla completa</button>
+    </div>
+  </header>
+
+  <main>
+    <h2 class="sr">M-VAVE FM-1 &mdash; THE GRID</h2>
+    <p class="turn">Gira tu tel&eacute;fono en horizontal para ver el chasis completo del FM-1.</p>
+
+    <section class="chassis-frame" id="chassis-frame" aria-label="Sintetizador virtual M-VAVE FM-1 THE GRID">
+      <div class="devicebox">
+        <div class="device show-hints" id="device">
+          <svg id="panel" viewBox="0 0 1000 640" aria-hidden="true" focusable="false"></svg>
+          <canvas id="screen" width="240" height="240" role="img" aria-label="Pantalla 240 por 240 de THE GRID. Su texto se anuncia mediante el lector de pantalla."></canvas>
+          <div id="controls" role="group" aria-label="Panel del FM-1 THE GRID" aria-describedby="panel-keys" inert></div>
+          <div class="start" id="start">
+            <div class="start-card">
+              <span class="start-kicker">TRON: LEGACY SPECIAL EDITION // {{NAME}}</span>
+              <button type="button" id="go">Inicializar THE GRID</button>
+              <p class="start-sub">Motor DSP C en WebAssembly &middot; 44.1 kHz est&eacute;reo &middot; WebMIDI listo</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <p id="panel-keys" class="sr">Tab recorre los encoders, botones, teclas negras y teclas blancas. Las flechas giran un encoder; ReP&aacute;g y AvP&aacute;g dan pasos grandes. Espacio o Enter mantiene pulsado un bot&oacute;n o tecla; Shift+Enter lo deja fijado (con rat&oacute;n: Shift+clic o clic derecho).</p>
+
+    <div class="bar">
+      <span id="status" role="status">En espera. Pulsa Inicializar THE GRID para encender el audio.</span>
+      <span id="alert" role="alert"></span>
+      <button id="mute" type="button" aria-pressed="false">Silenciar</button>
+      <label class="keys"><input type="checkbox" id="shortcuts" checked> Teclado PC</label>
+      <span class="cpu" id="cpu"></span>
+      <button id="session" type="button" aria-describedby="session-why">Copiar sesi&oacute;n</button>
+      <span id="session-why" class="sr">Copia los eventos tocados como script del simulador para depuraci&oacute;n</span>
+      <button id="reset" type="button" aria-describedby="reset-why">Reset f&aacute;brica</button>
+      <span id="reset-why" class="sr">Borra las escenas guardadas en el navegador y vuelve a los valores de f&aacute;brica</span>
+    </div>
+
+    <div class="deck">
+      <section class="panel-card" aria-label="Referencia interactiva de escenas">
+        <div class="card-head">
+          <div>
+            <h2>8 Escenas de THE GRID &mdash; Acceso Directo</h2>
+            <span class="hint">Haz clic en cualquier escena para cargarla al instante (v&iacute;a Program Change interno) o gira <strong>PRESETS</strong>.</span>
+          </div>
+          <div class="quick-actions" role="group" aria-label="Controles r&aacute;pidos de ejecuci&oacute;n">
+            <button type="button" class="tron-btn" id="qa-play" data-btn="PLAY">Play / Pulse</button>
+            <button type="button" class="tron-btn clu" id="qa-rec" data-btn="REC">Freeze</button>
+            <button type="button" class="tron-btn" id="qa-sel" data-btn="SEL">Chord / Poly</button>
+            <button type="button" class="tron-btn clu" id="qa-edit" data-btn="EDIT">Next Chord</button>
+          </div>
+        </div>
+        <div class="scenes-grid" id="scenes-grid"></div>
+      </section>
+    </div>
+
+    <div class="extras-grid">
+      <details class="tron-details" id="kbd-guide">
+        <summary><h2>Gu&iacute;a de Teclado PC y Rat&oacute;n</h2></summary>
+        <div class="kbd-list">
+          <div class="kbd-row">
+            <strong>Teclas blancas (octava baja)</strong>
+            <span><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>T</kbd> <kbd>Y</kbd> <kbd>U</kbd> <kbd>I</kbd></span>
+          </div>
+          <div class="kbd-row">
+            <strong>Teclas blancas (octava alta)</strong>
+            <span><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd></span>
+          </div>
+          <div class="kbd-row">
+            <strong>Teclas negras (sostenidos)</strong>
+            <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> <kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd> <kbd>-</kbd></span>
+          </div>
+          <div class="kbd-row">
+            <strong>Transporte y Freeze</strong>
+            <span><kbd>P</kbd> PLAY (Pulse) &middot; <kbd class="clu">O</kbd> REC (Freeze) &middot; <kbd>Esc</kbd> HOME</span>
+          </div>
+          <div class="kbd-row">
+            <strong>Octava y P&aacute;gina</strong>
+            <span><kbd>Z</kbd> OCT&minus; &middot; <kbd>X</kbd> OCT+ &middot; <kbd>&uarr;</kbd> <kbd>&darr;</kbd> SELECT</span>
+          </div>
+          <div class="kbd-row">
+            <strong>Rat&oacute;n y t&aacute;ctil</strong>
+            <span>Arrastra o usa rueda en encoders &middot; <kbd>Shift</kbd>+clic o clic derecho fija acordes &middot; desliza para glissando</span>
+          </div>
+        </div>
+      </details>
+
+      <details class="tron-details speak" id="speak">
+        <summary><h2>Lector de Pantalla (fm1-reader)</h2></summary>
+        <fieldset>
+          <legend>Salida de voz</legend>
+          <label><input type="radio" name="speak" value="sr" checked> Lector del sistema</label>
+          <label><input type="radio" name="speak" value="voice"> Voz integrada</label>
+          <label><input type="radio" name="speak" value="off"> Desactivado</label>
+        </fieldset>
+        <p id="said" aria-hidden="true"></p>
+        <div class="row">
+          <button type="button" id="where" disabled>Leer pantalla</button>
+          <button type="button" id="again" disabled>Repetir &uacute;ltimo</button>
+        </div>
+      </details>
+    </div>
+
+    <div id="live-p" class="sr" aria-live="polite" aria-atomic="true"></div>
+    <div id="live-a" class="sr" aria-live="assertive" aria-atomic="true"></div>
+
+    <footer class="foot">
+      <span>THE GRID &mdash; Edici&oacute;n Especial TRON: Legacy por Rex &middot; M-VAVE FM-1</span>
+      <span>Firmware real en WebAssembly &middot; Resampling autom&aacute;tico &middot; WebMIDI USB</span>
+    </footer>
+  </main>
+</div>
+
+<script>
+"use strict";
+// Panel base geometry & lights from fm1-base (injected verbatim by base/tools/build.py)
+{{PANEL_JS}}
+const BTN = PANEL_BTN, ENC = PANEL_ENC, WHITE_K = PANEL_WHITE_K, BLACK_K = PANEL_BLACK_K, ROW1 = PANEL_ROW1, ROW2 = PANEL_ROW2;
+const LED_PLAY_GREEN_BIT = 14; // NB in base/include/plat.h: PLAY's second LED
+const STORE_KEY = "{{ID}}-emu-store", PREFS_KEY = "{{ID}}-emu-prefs";
+const $ = (id) => document.getElementById(id);
+const prefs = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); } catch { return {}; } })();
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* private window */ } };
+
+// THE GRID scenes & page parameter legends (mirrors app/dsp/grid.c and app/ui.c)
+const SCENES = [
+  { id: "01", name: "THE GRID",     key: "D Minor",    bpm: 94,  desc: "CS-80 brass majestuoso y bajo pedal" },
+  { id: "02", name: "SOLAR SAILER", key: "F# Minor",   bpm: 70,  desc: "Cuerdas Adagio y chispas cristalinas" },
+  { id: "03", name: "SON OF FLYNN", key: "D Dorian",   bpm: 118, desc: "Pulso Berlin 16th y delay ping-pong" },
+  { id: "04", name: "LIGHT CYCLE",  key: "E Phrygian", bpm: 126, desc: "Persecuci\u00f3n Derezzed y bajo saturado" },
+  { id: "05", name: "ENCOM",        key: "A Minor",    bpm: 108, desc: "Mainframe cristalino y chorus Juno" },
+  { id: "06", name: "OUTLANDS",     key: "C HarmMin",  bpm: 76,  desc: "P\u00e1ramo oscuro y reverb cavernosa" },
+  { id: "07", name: "SEA OF SIM",   key: "Eb Lydian",  bpm: 64,  desc: "Catedral de vidrio y shimmer m\u00e1ximo" },
+  { id: "08", name: "FLYNN LIVES",  key: "G Lydian",   bpm: 102, desc: "Amanecer \u00e9pico, brass y arpegio brillante" },
+];
+const PAGE_KNOBS = {
+  [BTN.HOME]: ["CUTOFF", "PULSE",   "SPACE",   "DETUNE"],
+  [BTN.ENV]:  ["PAD",    "SWELL",   "RELEASE", "COLOR"],
+  [BTN.ARP]:  ["LEVEL",  "PATTERN", "GATE",    "TONE"],
+  [BTN.LFO]:  ["BASS",   "DRIVE",   "GLIDE",   "PUMP"],
+  [BTN.SEQ]:  ["BPM",    "ROOT",    "SCALE",   "MODE"],
+  [BTN.FX]:   ["CHORUS", "DELAY",   "TIME",    "SHIMMER"],
+  [BTN.GLO]:  ["TUNE",   "MIDI",    "LEDS",    "CPU"],
+};
+const BTN_SERIGRAPHY = {
+  HOME: "GRID", ENV: "PAD", ARP: "PULSE", LFO: "BASS", SEQ: "DISC", FX: "SPACE", GLO: "SYS",
+  PLAY: "PULSE", REC: "FREEZE", SEL: "CHORD", EDIT: "NEXT", SAVE: "STORE",
+};
+const ENC_SERIGRAPHY = {
+  MASTER: "OUTPUT", SELECT: "PAGE / BPM", PRESETS: "8 SCENES", ALGORITHM: "PAT / SCALE",
+};
+const WHITE_HINTS = "QWERTYUIASDFGHJK".split("");
+const BLACK_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"];
+
+// Exact 2-bit anti-aliased REX creator signature bitmap from app/rex_sig.h (68x58)
+const REX_SIG_W = 68, REX_SIG_H = 58;
+const REX_SIG_B64 =
+  "AAAAAAAAAAA8AAAAAAAAAAAAAAAAAAAAADwAAAAAAAAAAAAAAAAAAAAALQAAAAAAAAAAAAAAAAAAAAAeAAAAAAAAAAAAAAAAAAAAAB4AAAAAAAAAAAAAAAAAAAAAHgAAAAAAAAAAAAAAAAAAAAAuAAAAAAAAAAAAAAAAAAAAAD4AAAAAAAAAAAAAAAAAAAAAPQAAAAAAAAAAAAAAAAAAAAA8ACAAAAAAAAAAAAAAAAAAADwAeAAAAAAAAAAAAAAAADwAPAAsAAAAAAAAAAAAAAAA/QA8AB4AAAAAAAAAAAAAAAD8A3wADwAAAAAAAAAAAAAAAPAHvEAHAAAAAAAAAAAAAAAAwA+4wAMAAAAAAAAAAAAAAABAL7TgAQAAAAAAAAAAAAAAAAA/ePAAAAAAAAAAAAAAAAAAADwQ8AAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAAAAAAAAABwAA/QAAAAAAAAAOD//7wAAHwAD/AAAAAAkFYB8P9//AMAHkAL8AAAAJD//wfwfwDwD0ALQAv0APj////rD0D/C8A/wAOAB3hA/v9v0EEfQP3/AP/wAIAHeMAHAALQQh/4//8A/H8AgAc8wA+AB9D/D75WFQDgPwCABzxAD4AH0P8LDwAAAID/AYAHPAAvgAfA978/AAAA0P4L5f8/AP////9b//9VVQW04P///z9A////////////PzzQ/9sDv+C/gAfA//+nqqoaD/3+xwP8uPiAC8BL+R8AAEDXL+DPA/489IIPgAuAfwAAAPgCQMsD/w/wQw9ACwD9AABALwAAwAPhD8AHD0APAPgCAOAHAADAA+ALgAIPQA8A8AsA/QAAAEAA4AsAAA8ADwDAH8AfAAAAAADgCwAAAwAPAEC/+AIAAAAAAPgLAAAAAA8AAP4/AAAAAABAPx8AAAAADgAAtAYAAAAAAPkLvwAAAAAPAAAAAAAAAADkvwD+AgAAAA8AAAAAAAAA+P8HAPQvAAAABQAAAAAAAPr/GwAAgP8CAAAAAAAAAAD4/wsAAAAA/C8AAAAAAAAAAP8FAAAAAADQ/wcAAAAAAADABwAAAAAAAAD5/6uqqqpqAPAAAAAAAAAAAID///////8DPAAAAAAAAAAAAEBVVVVV+Q8PAAAAAAAAAAAAAAAAAACAXwsAAAAAAAAAAAAAAAAAAADvAwAAAAAAAAAAAAAAAAAAAO0DAAAAAAAAAAAAAAAAAAAA/QAAAAAAAAAAAAAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAADwAAAAAAAAAAAAAAAAAAAAAPAAAAAAAAAA=";
+
+function buildRexSigDataURL() {
+  try {
+    const raw = Uint8Array.from(atob(REX_SIG_B64), (c) => c.charCodeAt(0));
+    const c = document.createElement("canvas");
+    c.width = REX_SIG_W + 4;
+    c.height = REX_SIG_H + 4;
+    const g = c.getContext("2d");
+    // Pass 1: warm amber halo around core strokes (mirrors draw_rex_sig in app/ui.c)
+    g.fillStyle = "rgba(255, 106, 0, 0.34)";
+    for (let y = 0; y < REX_SIG_H; y++) {
+      for (let x = 0; x < REX_SIG_W; x++) {
+        const idx = y * REX_SIG_W + x;
+        const lvl = (raw[idx >> 2] >> ((idx & 3) * 2)) & 3;
+        if (lvl === 3) g.fillRect(x + 1, y + 1, 3, 3);
+      }
+    }
+    // Pass 2: crisp anti-aliased Clu amber-gold neon strokes
+    for (let y = 0; y < REX_SIG_H; y++) {
+      for (let x = 0; x < REX_SIG_W; x++) {
+        const idx = y * REX_SIG_W + x;
+        const lvl = (raw[idx >> 2] >> ((idx & 3) * 2)) & 3;
+        if (!lvl) continue;
+        g.fillStyle = lvl === 3 ? "rgba(255, 234, 188, 0.96)" : lvl === 2 ? "rgba(255, 122, 18, 0.9)" : "rgba(180, 68, 4, 0.58)";
+        g.fillRect(x + 2, y + 2, 1, 1);
+      }
+    }
+    return c.toDataURL("image/png");
+  } catch { return ""; }
+}
+
+// ---------------------------------------------------------------- build & skin the FM-1 TRON panel
+const svg = $("panel"), panel = fm1Panel(svg);
+const knobs = panel.knobs, buttons = panel.buttonsByLabel, keys = panel.keys;
+const dynamicKnobLabels = [];
+let masterArcPath = null, bezelGlowEl = null, chassisEdgeEl = null;
+
+function chamferPath(x, y, w, h, c) {
+  return `M${x + c} ${y} H${x + w - c} L${x + w} ${y + c} V${y + h - c} L${x + w - c} ${y + h} H${x + c} L${x} ${y + h - c} V${y + c} Z`;
+}
+
+function skinTronPanel() {
+  const NS = "http://www.w3.org/2000/svg";
+  const mk = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+
+  // Gradients for obsidian chassis, smoked glass trays, machined knobs & neon LED states
+  const defs = mk("defs", {});
+  const addGrad = (id, attrs, stops) => {
+    const g = mk(attrs.cx ? "radialGradient" : "linearGradient", { id, ...attrs }, defs);
+    for (const [offset, color, opacity] of stops) {
+      const s = { offset, "stop-color": color };
+      if (opacity !== undefined) s["stop-opacity"] = opacity;
+      mk("stop", s, g);
+    }
+  };
+  addGrad("tron-body-grad", { x1: "0%", y1: "0%", x2: "100%", y2: "100%" }, [
+    ["0%", "#0c141f"], ["45%", "#060b12"], ["100%", "#0a111b"]
+  ]);
+  addGrad("tron-glass-sheen", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#00f0ff", "0.08"], ["18%", "#00f0ff", "0.015"], ["100%", "#000000", "0"]
+  ]);
+  addGrad("tron-tray-grad", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#02070d"], ["100%", "#06111c"]
+  ]);
+  addGrad("tron-knob-grad", { cx: "36%", cy: "30%", r: "70%" }, [
+    ["0%", "#1c2c3d"], ["60%", "#0b131d"], ["100%", "#04080e"]
+  ]);
+  addGrad("tron-btn-grad", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#0d1a27"], ["100%", "#060e17"]
+  ]);
+  addGrad("tron-btn-lit", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#0b4b63"], ["100%", "#052736"]
+  ]);
+  addGrad("tron-btn-amber", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#6e2d04"], ["100%", "#3b1602"]
+  ]);
+  addGrad("tron-key-w", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#102030"], ["45%", "#091420"], ["100%", "#050c14"]
+  ]);
+  addGrad("tron-key-b", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#0a131c"], ["100%", "#03070c"]
+  ]);
+  addGrad("tron-key-w-lit", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#7cf8ff"], ["40%", "#00d8f0"], ["100%", "#007fa0"]
+  ]);
+  addGrad("tron-key-b-lit", { x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, [
+    ["0%", "#ffb566"], ["45%", "#ff6a00"], ["100%", "#9e3800"]
+  ]);
+
+  svg.prepend(defs);
+
+  // Restyle the plain base rects generated by fm1Panel() into chamfered dark glass TRON architecture
+  const topRects = [...svg.children].filter((el) => el.tagName === "rect");
+  const bodyRect = topRects[0];
+  if (bodyRect) bodyRect.setAttribute("opacity", "0");
+
+  // Chassis base layer placed directly behind controls
+  const bgLayer = mk("g", { class: "tron-chassis" });
+  svg.insertBefore(bgLayer, bodyRect ? bodyRect.nextSibling : svg.firstChild);
+
+  // Chamfered 45-deg matte obsidian body
+  mk("path", { d: chamferPath(4, 4, 992, 632, 34), fill: "url(#tron-body-grad)" }, bgLayer);
+  mk("path", { d: chamferPath(4, 4, 992, 632, 34), fill: "url(#tron-glass-sheen)" }, bgLayer);
+  // Subtle micro-grid etched inside upper deck
+  mk("path", { d: "M42 40 H282 M554 40 H962 M42 326 H282 M554 326 H962", stroke: "#08293d", "stroke-width": 1.2 }, bgLayer);
+  // Outer electric cyan neon frame + inner technical hairline
+  chassisEdgeEl = mk("path", {
+    d: chamferPath(5, 5, 990, 630, 33),
+    fill: "none", stroke: "#00f0ff", "stroke-width": 2.2, opacity: "0.86"
+  }, bgLayer);
+  mk("path", {
+    d: chamferPath(12, 12, 976, 616, 29),
+    fill: "none", stroke: "#003b5c", "stroke-width": 1.2
+  }, bgLayer);
+
+  // Clu amber 45-deg corner telemetry brackets
+  const cornerMarks = [
+    "M38 5 H94 M5 38 V86",
+    "M962 5 H906 M995 38 V86",
+    "M38 635 H94 M5 602 V554",
+    "M962 635 H906 M995 602 V554",
+  ];
+  for (const d of cornerMarks) {
+    mk("path", { d, fill: "none", stroke: "#ff6a00", "stroke-width": 3, "stroke-linecap": "square", opacity: "0.9" }, bgLayer);
+  }
+
+  // Upgrade the 4 base trays (OCT, Screen bezel, Button matrix, Keybed)
+  for (const r of topRects.slice(1)) {
+    const x = +r.getAttribute("x"), y = +r.getAttribute("y"), w = +r.getAttribute("width"), h = +r.getAttribute("height");
+    r.setAttribute("opacity", "0");
+    if (x === 300 && y === 44) {
+      // LCD Bezel: chamfered obsidian glass housing with double cyan neon frame
+      mk("path", { d: chamferPath(296, 40, 244, 244, 18), fill: "#02060b", stroke: "#004e73", "stroke-width": 1.8 }, bgLayer);
+      bezelGlowEl = mk("path", { d: chamferPath(301, 45, 234, 234, 14), fill: "#010408", stroke: "#00f0ff", "stroke-width": 1.6, opacity: "0.9" }, bgLayer);
+      // Corner amber brackets on bezel
+      mk("path", { d: "M314 45 H338 M498 45 H522 M314 279 H338 M498 279 H522", stroke: "#ff6a00", "stroke-width": 2.4 }, bgLayer);
+      panel.text(bgLayer, 418, 31, "THE GRID  //  240x240 LIGHT ARENA", 11, "#00c8e0", 600);
+    } else {
+      const c = h > 200 ? 16 : 12;
+      mk("path", { d: chamferPath(x, y, w, h, c), fill: "url(#tron-tray-grad)", stroke: "#003b5c", "stroke-width": 1.5 }, bgLayer);
+      mk("line", { x1: x + c, y1: y + 1, x2: x + w - c, y2: y + 1, stroke: "#00a6cc", "stroke-width": 1, opacity: "0.55" }, bgLayer);
+    }
+  }
+
+  // Subtle edition serigraphy + creator REX signature under LCD bezel (y = 286..336)
+  const sigUrl = buildRexSigDataURL();
+  mk("line", { x1: 300, y1: 310, x2: 382, y2: 310, stroke: "#003b5c", "stroke-width": 1 }, bgLayer);
+  mk("line", { x1: 454, y1: 310, x2: 536, y2: 310, stroke: "#003b5c", "stroke-width": 1 }, bgLayer);
+  panel.text(bgLayer, 340, 304, "SPECIAL EDITION", 10, "#4e92b5", 600);
+  panel.text(bgLayer, 340, 323, "TRON: LEGACY", 10, "#00d8f0", 700);
+  panel.text(bgLayer, 496, 304, "M-VAVE FM-1", 10, "#4e92b5", 600);
+  panel.text(bgLayer, 496, 323, "BY REX", 10, "#ff8c38", 700);
+  if (sigUrl) {
+    mk("image", {
+      href: sigUrl, x: 391, y: 287, width: 54, height: 46,
+      preserveAspectRatio: "xMidYMid meet", opacity: "0.95",
+      style: "filter: drop-shadow(0 0 5px rgba(255, 106, 0, 0.55));"
+    }, bgLayer);
+  }
+
+  // Panel deck sub-legends
+  panel.text(bgLayer, 163, 330, "OCTAVE SHIFT  //  -2 .. +2", 10.5, "#4c8fb0", 600);
+  panel.text(bgLayer, 768, 317, "PAGES: HOME  ENV  ARP  LFO  SEQ  FX  GLO   //   REC: FREEZE   //   SEL: CHORD", 10, "#4c8fb0", 600);
+
+  // Enhance Knobs: machined rings, neon indicator, MASTER level arc & THE GRID serigraphy
+  for (const [label, k] of Object.entries(knobs)) {
+    const trayCirc = k.g.querySelector("circle");
+    if (trayCirc) {
+      trayCirc.setAttribute("fill", "#030b14");
+      trayCirc.setAttribute("stroke", "#003b5c");
+      trayCirc.setAttribute("stroke-width", "1.4");
+    }
+    k.ind.classList.add("knob-ind");
+    // Subtle inner bevel ring inside knob cap
+    const inner = mk("circle", { cx: k.x, cy: k.y, r: k.r - 5, fill: "none", stroke: "#0e3046", "stroke-width": 1 });
+    k.g.insertBefore(inner, k.ind);
+
+    // Master radial level arc
+    if (k.role === "master") {
+      const ar = k.r + 9;
+      mk("path", {
+        d: describeArc(k.x, k.y, ar, -135, 135),
+        fill: "none", stroke: "#07283b", "stroke-width": 2.8, "stroke-linecap": "round"
+      }, k.g);
+      masterArcPath = mk("path", {
+        d: describeArc(k.x, k.y, ar, -135, 50),
+        fill: "none", stroke: "#00f0ff", "stroke-width": 2.8, "stroke-linecap": "round"
+      }, k.g);
+    }
+
+    // Secondary THE GRID serigraphy below each encoder
+    const subY = k.y + k.r + 18;
+    if (ENC_SERIGRAPHY[label]) {
+      panel.text(bgLayer, k.x, subY, ENC_SERIGRAPHY[label], 10.5, label === "PRESETS" ? "#ff9442" : "#00c8e0", 600);
+    } else if (label.startsWith("KNOB")) {
+      const idx = parseInt(label.slice(4), 10) - 1;
+      const t = panel.text(bgLayer, k.x, subY, PAGE_KNOBS[BTN.HOME][idx], 11, "#00e5ff", 700);
+      dynamicKnobLabels[idx] = t;
+    }
+  }
+
+  // Enhance Buttons: custom THE GRID dual-line serigraphy + top neon LED rail
+  for (const [label, b] of Object.entries(buttons)) {
+    const face = b.g.querySelector("rect.btnface");
+    const x = +face.getAttribute("x"), y = +face.getAttribute("y"), w = +face.getAttribute("width"), h = +face.getAttribute("height");
+    face.setAttribute("rx", "6");
+    if (label === "REC") b.g.classList.add("btn-rec");
+    if (label === "EDIT") b.g.classList.add("btn-edit");
+
+    // Top horizontal neon LED strip inside each button
+    mk("rect", { x: x + w / 2 - 11, y: y + 5, width: 22, height: 3, rx: 1.5, class: "btn-led" }, b.g);
+
+    const sub = BTN_SERIGRAPHY[label];
+    if (sub) {
+      // Remove default texts from fm1panel and place clean dual-tier hardware + THE GRID labels
+      for (const oldT of [...b.g.querySelectorAll("text")]) oldT.remove();
+      panel.text(b.g, x + w / 2, y + 23, label, 13, "#d8f5ff", 700);
+      const st = panel.text(b.g, x + w / 2, y + 38, sub, 9.5, "#55b8d9", 600);
+      st.classList.add("sub-lbl");
+    } else {
+      const oldT = b.g.querySelector("text");
+      if (oldT) oldT.setAttribute("y", String(y + h / 2 + 7));
+    }
+  }
+
+  // Enhance 27-Key Capacitive Keybed: etched LED bars + subtle PC keycap hints
+  BLACK_K.forEach((kIdx, i) => {
+    const kg = keys[kIdx].g, r = kg.querySelector("rect.keyface");
+    const x = +r.getAttribute("x"), y = +r.getAttribute("y"), w = +r.getAttribute("width"), h = +r.getAttribute("height");
+    r.setAttribute("rx", "7");
+    mk("rect", { x: x + w / 2 - 8, y: y + 10, width: 16, height: 4, rx: 2, class: "key-led black" }, kg);
+    const ht = mk("text", { x: x + w / 2, y: y + h - 10, "text-anchor": "middle", class: "key-hint key-hint-b" }, kg);
+    ht.textContent = BLACK_HINTS[i] || "";
+  });
+  WHITE_K.forEach((kIdx, i) => {
+    const kg = keys[kIdx].g, r = kg.querySelector("rect.keyface");
+    const x = +r.getAttribute("x"), y = +r.getAttribute("y"), w = +r.getAttribute("width"), h = +r.getAttribute("height");
+    r.setAttribute("rx", "7");
+    mk("rect", { x: x + w / 2 - 10, y: y + 12, width: 20, height: 4, rx: 2, class: "key-led white" }, kg);
+    const ht = mk("text", { x: x + w / 2, y: y + h - 12, "text-anchor": "middle", class: "key-hint" }, kg);
+    ht.textContent = WHITE_HINTS[i] || "";
+  });
+}
+
+function describeArc(cx, cy, r, a0Deg, a1Deg) {
+  const rad = (d) => (d - 90) * Math.PI / 180;
+  const x0 = cx + r * Math.cos(rad(a0Deg)), y0 = cy + r * Math.sin(rad(a0Deg));
+  const x1 = cx + r * Math.cos(rad(a1Deg)), y1 = cy + r * Math.sin(rad(a1Deg));
+  const large = Math.abs(a1Deg - a0Deg) > 180 ? 1 : 0;
+  return `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+}
+
+skinTronPanel();
+
+// ---------------------------------------------------------------- hit targets (exact fm1-base accessibility & touch)
+const controls = $("controls");
+function group(label) {
+  const d = document.createElement("div");
+  d.setAttribute("role", "group");
+  d.setAttribute("aria-label", label);
+  controls.appendChild(d);
+  return d;
+}
+function hit(c, parent, attrs, cls) {
+  const b = c.g.getBBox(), d = document.createElement("div");
+  d.className = "hit" + (cls ? " " + cls : "");
+  Object.assign(d.style, { left: `${b.x / 10}%`, top: `${b.y / 6.4}%`, width: `${b.width / 10}%`, height: `${b.height / 6.4}%` });
+  d.tabIndex = 0;
+  for (const [k, v] of Object.entries(attrs)) if (v != null) d.setAttribute(k, v);
+  if (attrs["aria-description"]) d.title = attrs["aria-description"];
+  d.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+  d.addEventListener("pointerdown", () => d.focus({ preventScroll: true }));
+  parent.appendChild(d);
+  c.hit = d;
+}
+const gKnobs = group("Encoders"), gButtons = group("Botones"), gBlack = group("Teclas negras"), gWhite = group("Teclas blancas");
+let master = 2800;
+const masterPct = () => Math.round(master * 100 / 4096);
+for (const [label, k] of Object.entries(knobs)) {
+  if (k.role === "master")
+    hit(k, gKnobs, { role: "slider", "aria-label": "MASTER", "aria-description": "Volumen maestro", "aria-orientation": "vertical",
+                     "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": masterPct(), "aria-valuetext": `${masterPct()} por ciento` }, "knob");
+  else
+    hit(k, gKnobs, { role: "button", "aria-label": k.name + (ENC_SERIGRAPHY[label] ? ` (${ENC_SERIGRAPHY[label]})` : ""),
+                     "aria-description": "Arrastra verticalmente, gira la rueda del rat\u00f3n o usa las flechas" }, "knob");
+}
+for (const lbl of ["OCT-", "OCT+", ...ROW1, ...ROW2]) {
+  const fn = BTN_SERIGRAPHY[lbl];
+  hit(buttons[lbl], gButtons, { role: "button", "aria-label": buttons[lbl].name + (fn ? ` (${fn})` : ""), "aria-pressed": "false" });
+}
+BLACK_K.forEach((n) => hit(keys[n], gBlack, { role: "button", "aria-label": keys[n].name, "aria-pressed": "false" }));
+WHITE_K.forEach((n) => hit(keys[n], gWhite, { role: "button", "aria-label": keys[n].name, "aria-pressed": "false" }));
+
+// ---------------------------------------------------------------- state, input & audio/worklet messaging
+let node = null, gain = null, btnMask = 0, keyMask = 0, latched = 0, keyLatched = 0;
+let curScene = 0, activePageBit = BTN.HOME;
+const btnHeldBy = new Map(), keyHeldBy = new Map();
+function send(m) { if (node) node.port.postMessage(m); }
+
+function sessionScript(m) {
+  const BTN_N = ["FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"];
+  const ENC_N = ["SELECT", "ALGO", "PRESET", "K1", "K2", "K3", "K4"];
+  const out = ["# {{NAME}} emulator session, " + new Date().toISOString() + ", " + navigator.userAgent];
+  let t = 0, ks = 0, bt = 0;
+  for (const [at, kind, v] of m.log) {
+    if (at > t) { out.push(`wait ${at - t}`); t = at; }
+    if (kind === "k") {
+      for (let k = 0; k < 32; k++) if (((ks ^ v) >>> k) & 1) out.push(`key ${k} ${(v >>> k) & 1 ? "down" : "up"}`);
+      ks = v;
+    } else if (kind === "b") {
+      for (let b = 0; b < BTN_N.length; b++) if (((bt ^ v) >>> b) & 1) out.push(`${(v >>> b) & 1 ? "press" : "release"} ${BTN_N[b]}`);
+      bt = v;
+    } else if (kind === "e") out.push(`spin ${ENC_N[v[0]] || v[0]} ${v[1]}`);
+    else if (kind === "m") out.push(`master ${v}`);
+    else if (kind === "l") out.push(`# load ${v}%`);
+  }
+  if (m.now > t) out.push(`wait ${m.now - t}`);
+  const text = out.join("\n") + "\n";
+  const done = (how) => { $("session").textContent = how; setTimeout(() => { $("session").textContent = "Copiar sesi\u00f3n"; }, 2500); };
+  navigator.clipboard.writeText(text).then(() => done("Copiado"), () => {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.rows = 8; ta.style.width = "100%";
+    $("session").after(ta); ta.select(); done("Selecciona y copia abajo");
+  });
+}
+
+function syncButtons() {
+  let m = latched;
+  for (const b of btnHeldBy.values()) m |= 1 << b;
+  if (m !== btnMask) { btnMask = m; send({ type: "buttons", mask: m }); }
+  for (const b of Object.values(buttons)) {
+    b.g.classList.toggle("held", !!(m & (1 << b.bit)));
+    b.g.classList.toggle("latched", !!(latched & (1 << b.bit)));
+    b.hit.classList.toggle("latched", !!(latched & (1 << b.bit)));
+    const pressed = m & (1 << b.bit) ? "true" : "false";
+    if (b.hit.getAttribute("aria-pressed") !== pressed) b.hit.setAttribute("aria-pressed", pressed);
+  }
+}
+
+function syncKeys() {
+  let m = keyLatched;
+  for (const k of keyHeldBy.values()) m |= 1 << k;
+  if (m !== keyMask) { keyMask = m; send({ type: "keys", mask: m }); }
+  keys.forEach((k, i) => {
+    k.g.classList.toggle("held", !!(m & (1 << i)));
+    k.g.classList.toggle("latched", !!(keyLatched & (1 << i)));
+    const pressed = m & (1 << i) ? "true" : "false";
+    if (k.hit && k.hit.getAttribute("aria-pressed") !== pressed) k.hit.setAttribute("aria-pressed", pressed);
+  });
+}
+
+for (const b of Object.values(buttons)) {
+  b.hit.addEventListener("contextmenu", (e) => e.preventDefault());
+  b.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (e.shiftKey || e.button === 2) { latched ^= 1 << b.bit; syncButtons(); return; }
+    if (latched & (1 << b.bit)) { latched &= ~(1 << b.bit); syncButtons(); return; }
+    b.hit.setPointerCapture(e.pointerId);
+    btnHeldBy.set("p" + e.pointerId, b.bit);
+    syncButtons();
+  });
+}
+
+keys.forEach((k, i) => {
+  k.hit.addEventListener("contextmenu", (e) => e.preventDefault());
+  k.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (e.shiftKey || e.button === 2) { keyLatched ^= 1 << i; syncKeys(); return; }
+    if (keyLatched & (1 << i)) { keyLatched &= ~(1 << i); syncKeys(); return; }
+    k.hit.setPointerCapture(e.pointerId);
+    keyHeldBy.set("p" + e.pointerId, i);
+    syncKeys();
+  });
+  k.hit.addEventListener("pointermove", (e) => {
+    const id = "p" + e.pointerId;
+    if (!keyHeldBy.has(id)) return;
+    for (const b of BLACK_K) {
+      const r = keys[b].hit.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) {
+        if (keyHeldBy.get(id) !== b) { keyHeldBy.set(id, b); syncKeys(); }
+        return;
+      }
+    }
+    for (const w of WHITE_K) {
+      const r = keys[w].hit.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top - 40 && e.clientY < r.bottom + 40) {
+        if (keyHeldBy.get(id) !== w) { keyHeldBy.set(id, w); syncKeys(); }
+        return;
+      }
+    }
+  });
+});
+
+function pointerUp(e) {
+  const id = "p" + e.pointerId;
+  if (btnHeldBy.delete(id)) syncButtons();
+  if (keyHeldBy.delete(id)) syncKeys();
+}
+const device = $("device");
+device.addEventListener("pointerup", pointerUp);
+device.addEventListener("pointercancel", pointerUp);
+device.addEventListener("lostpointercapture", pointerUp);
+
+function drawKnob(k) {
+  k.ind.setAttribute("transform", `rotate(${k.angle} ${k.x} ${k.y})`);
+  if (k.role === "master" && masterArcPath) {
+    const deg = -135 + 270 * master / 4096;
+    masterArcPath.setAttribute("d", master > 8 ? describeArc(k.x, k.y, k.r + 9, -135, deg) : "");
+  }
+}
+
+function flashKnobRing(k) {
+  const cls = k.label === "PRESETS" ? "turning-clu" : "turning";
+  k.g.classList.add(cls);
+  clearTimeout(k.ringTimer);
+  k.ringTimer = setTimeout(() => k.g.classList.remove(cls), 260);
+}
+
+function turn(k, n) {
+  if (!n) return;
+  if (k.role === "master") {
+    master = Math.max(0, Math.min(4096, master + n * 64));
+    k.angle = -135 + 270 * master / 4096;
+    k.hit.setAttribute("aria-valuenow", masterPct());
+    k.hit.setAttribute("aria-valuetext", `${masterPct()} por ciento`);
+    send({ type: "master", value: master });
+  } else {
+    k.angle = (k.angle + n * 18) % 360;
+    send({ type: "enc", role: k.role, n });
+    if (k.role === ENC.PRESETS) {
+      curScene = ((curScene + (n > 0 ? 1 : -1)) % SCENES.length + SCENES.length) % SCENES.length;
+      highlightScene(curScene);
+    }
+  }
+  drawKnob(k);
+  flashKnobRing(k);
+}
+
+for (const k of Object.values(knobs)) {
+  if (k.role === "master") { k.angle = -135 + 270 * master / 4096; drawKnob(k); }
+  let drag = null, wheel = 0;
+  k.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    k.hit.setPointerCapture(e.pointerId);
+    drag = { y: e.clientY, acc: 0 };
+    flashKnobRing(k);
+  });
+  k.hit.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    drag.acc += drag.y - e.clientY;
+    drag.y = e.clientY;
+    const step = k.role === "master" ? 3 : 7;
+    const n = Math.trunc(drag.acc / step);
+    if (n) { drag.acc -= n * step; turn(k, n); }
+  });
+  const end = () => { drag = null; };
+  k.hit.addEventListener("pointerup", end);
+  k.hit.addEventListener("pointercancel", end);
+  k.hit.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    if (Math.abs(dy) >= 50) { turn(k, dy < 0 ? 1 : -1); wheel = 0; return; }
+    wheel -= dy;
+    const n = Math.trunc(wheel / 25);
+    if (n) { wheel -= n * 25; turn(k, n); }
+  }, { passive: false });
+  k.hit.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const big = k.role === "master" ? 8 : 5;
+    const n = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: big, PageDown: -big }[e.key];
+    if (n) turn(k, n);
+    else if (k.role === "master" && (e.key === "Home" || e.key === "End")) turn(k, e.key === "End" ? 64 : -64);
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  });
+}
+
+// Minimum 50 ms tap duration so the firmware's 16 ms scan always sees keyboard presses
+const downAt = new Map();
+function holdDown(id, kind, v) {
+  downAt.set(id, performance.now());
+  if (kind === "btn") { btnHeldBy.set(id, v); syncButtons(); } else { keyHeldBy.set(id, v); syncKeys(); }
+}
+function letGo(id) {
+  if (!btnHeldBy.has(id) && !keyHeldBy.has(id)) return;
+  const at = downAt.get(id), go = () => {
+    if (downAt.get(id) !== at) return;
+    downAt.delete(id);
+    if (btnHeldBy.delete(id)) syncButtons();
+    if (keyHeldBy.delete(id)) syncKeys();
+  };
+  const wait = 50 - (performance.now() - (at ?? 0));
+  if (wait > 0) setTimeout(go, wait); else go();
+}
+function tapButton(bit) {
+  if (!node) return;
+  const id = "qa" + bit;
+  holdDown(id, "btn", bit);
+  setTimeout(() => letGo(id), 85);
+}
+
+for (const [c, kind] of [...Object.values(buttons).map((b) => [b, "btn"]), ...keys.map((k, i) => [k, i])]) {
+  c.hit.addEventListener("pointerdown", () => { c.pointerAt = performance.now(); });
+  c.hit.addEventListener("click", () => {
+    if (!node || performance.now() - (c.pointerAt || -1e9) < 2000) return;
+    if (kind === "btn" && latched & (1 << c.bit)) { latched &= ~(1 << c.bit); syncButtons(); return; }
+    if (kind !== "btn" && keyLatched & (1 << kind)) { keyLatched &= ~(1 << kind); syncKeys(); return; }
+    holdDown("t", kind === "btn" ? "btn" : "key", kind === "btn" ? c.bit : kind);
+    setTimeout(() => letGo("t"), 80);
+  });
+  c.hit.addEventListener("keydown", (e) => {
+    if ((e.key !== " " && e.key !== "Enter") || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.repeat || !node) return;
+    if (kind === "btn" && e.key === "Enter" && e.shiftKey) { latched ^= 1 << c.bit; syncButtons(); return; }
+    if (kind !== "btn" && e.key === "Enter" && e.shiftKey) { keyLatched ^= 1 << kind; syncKeys(); return; }
+    if (kind === "btn") {
+      if (latched & (1 << c.bit)) { latched &= ~(1 << c.bit); syncButtons(); return; }
+      holdDown("f" + e.key, "btn", c.bit);
+    } else {
+      if (keyLatched & (1 << kind)) { keyLatched &= ~(1 << kind); syncKeys(); return; }
+      holdDown("f" + e.key, "key", kind);
+    }
+  });
+  c.hit.addEventListener("keyup", (e) => letGo("f" + e.key));
+  c.hit.addEventListener("blur", () => {
+    let b = false, k = false;
+    for (const id of ["f ", "fEnter"]) { b = btnHeldBy.delete(id) || b; k = keyHeldBy.delete(id) || k; }
+    if (b) syncButtons();
+    if (k) syncKeys();
+  });
+}
+
+// Computer keyboard shortcuts (active whenever enabled & not typing in an input/select)
+const KEYMAP = {};
+"qwertyui".split("").forEach((c, i) => KEYMAP["Key" + c.toUpperCase()] = { key: WHITE_K[i] });
+"asdfghjk".split("").forEach((c, i) => KEYMAP["Key" + c.toUpperCase()] = { key: WHITE_K[8 + i] });
+"1234567890".split("").forEach((c, i) => KEYMAP["Digit" + c] = { key: BLACK_K[i] });
+KEYMAP.Minus = { key: BLACK_K[10] };
+Object.assign(KEYMAP, {
+  KeyP: { btn: BTN.PLAY }, KeyO: { btn: BTN.REC }, Escape: { btn: BTN.HOME },
+  KeyZ: { btn: BTN["OCT-"] }, KeyX: { btn: BTN["OCT+"] }
+});
+const shortcuts = $("shortcuts");
+if (prefs.shortcuts === false) { shortcuts.checked = false; device.classList.remove("show-hints"); }
+shortcuts.addEventListener("change", () => {
+  prefs.shortcuts = shortcuts.checked;
+  device.classList.toggle("show-hints", shortcuts.checked);
+  savePrefs();
+});
+window.addEventListener("keydown", (e) => {
+  if (!node || !shortcuts.checked || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+  if ((e.code === "ArrowUp" || e.code === "ArrowDown") && controls.contains(e.target)) {
+    turn(knobs.SELECT, e.code === "ArrowUp" ? 1 : -1);
+    e.preventDefault();
+    return;
+  }
+  const m = KEYMAP[e.code];
+  if (!m) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (m.key !== undefined) holdDown("k" + e.code, "key", m.key);
+  else holdDown("k" + e.code, "btn", m.btn);
+});
+window.addEventListener("keyup", (e) => letGo("k" + e.code));
+function letGoKeys() {
+  for (const id of [...btnHeldBy.keys()]) if (id[0] === "k" || id[0] === "f") btnHeldBy.delete(id);
+  for (const id of [...keyHeldBy.keys()]) if (id[0] === "k" || id[0] === "f") keyHeldBy.delete(id);
+  syncButtons(); syncKeys();
+}
+window.addEventListener("blur", letGoKeys);
+
+// ---------------------------------------------------------------- Interactive 8-Scene Card & Quick Actions
+const scenesGrid = $("scenes-grid");
+const sceneBtns = SCENES.map((sc, i) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "scene-btn" + (i === 0 ? " active" : "");
+  b.dataset.scene = String(i);
+  b.innerHTML =
+    `<div class="scene-top"><span class="scene-num">${sc.id}</span><span class="scene-bpm">${sc.bpm} BPM</span></div>` +
+    `<div class="scene-name">${sc.name}</div>` +
+    `<div class="scene-meta">${sc.key} &middot; ${sc.desc}</div>`;
+  b.addEventListener("click", async () => {
+    curScene = i;
+    highlightScene(i);
+    if (!node) {
+      await switchOn();
+      if (!node) return;
+      setTimeout(() => send({ type: "app", part: "midi", data: new Uint8Array([0xC0, i]) }), 120);
+    } else {
+      send({ type: "app", part: "midi", data: new Uint8Array([0xC0, i]) });
+    }
+  });
+  scenesGrid.appendChild(b);
+  return b;
+});
+function highlightScene(idx) {
+  sceneBtns.forEach((el, i) => el.classList.toggle("active", i === idx));
+}
+for (const btn of document.querySelectorAll(".quick-actions [data-btn]")) {
+  btn.addEventListener("click", async () => {
+    const bit = BTN[btn.dataset.btn];
+    if (!node) {
+      await switchOn();
+      if (!node) return;
+      setTimeout(() => tapButton(bit), 120);
+    } else {
+      tapButton(bit);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- 240x240 LCD & Real Firmware LEDs
+const screenEl = $("screen"), ctx = screenEl.getContext("2d");
+const lcd = document.createElement("canvas");
+lcd.width = lcd.height = 240;
+const lctx = lcd.getContext("2d"), img = lctx.createImageData(240, 240);
+function blitScreen() {
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(lcd, 0, 0, screenEl.width, screenEl.height);
+}
+function fitScreen() {
+  const px = screenEl.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  const n = 240 * Math.max(1, Math.ceil(px / 240 - 0.001));
+  if (screenEl.width !== n) { screenEl.width = screenEl.height = n; blitScreen(); }
+}
+new ResizeObserver(fitScreen).observe(screenEl);
+matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener("change", fitScreen);
+function drawScreen(fb) {
+  const d = img.data;
+  for (let i = 0; i < 240 * 240; i++) {
+    const v = fb[i], p = ((v >> 8) | (v << 8)) & 0xFFFF;
+    d[i * 4] = ((p >> 11) & 31) * 255 / 31;
+    d[i * 4 + 1] = ((p >> 5) & 63) * 255 / 63;
+    d[i * 4 + 2] = (p & 31) * 255 / 31;
+    d[i * 4 + 3] = 255;
+  }
+  lctx.putImageData(img, 0, 0);
+  blitScreen();
+}
+
+function lightName(c, lit, now) {
+  if (c.wasLit === undefined) c.wasLit = lit;
+  if (lit !== c.wasLit) { c.wasLit = lit; c.changes = [...(c.changes || []).filter((t) => now - t < 2000), now]; }
+  const recent = (c.changes || []).filter((t) => now - t < 2000).length;
+  const state = recent >= 3 ? "blinking" : lit ? "lit" : "";
+  if (state !== c.light) { c.light = state; c.hit.setAttribute("aria-label", c.name + (state ? `, ${state}` : "")); }
+}
+
+const chassisFrame = $("chassis-frame");
+const qaPlay = $("qa-play"), qaRec = $("qa-rec"), qaSel = $("qa-sel");
+let lastFrozen = false;
+
+function drawLights(b, k, db = 0, dk = 0) {
+  const now = performance.now();
+  panel.lights(b, k, db, dk);
+
+  // PLAY dual LED: LED_PLAY_GREEN (bit 14) -> cyan beat pulse; B_PLAY (bit 10) -> Clu amber when frozen
+  const playGreenLit = !!(b & (1 << LED_PLAY_GREEN_BIT));
+  const playGreenDim = !!(db & (1 << LED_PLAY_GREEN_BIT));
+  const playAmberLit = !!(b & (1 << BTN.PLAY));
+  const playG = buttons.PLAY.g;
+  playG.classList.toggle("play-lit", playGreenLit);
+  playG.classList.toggle("play-dim", !playGreenLit && playGreenDim);
+  playG.classList.toggle("play-amber", playAmberLit);
+
+  // Mirror live firmware state onto quick-action buttons & chassis glow
+  const frozen = !!(b & (1 << BTN.REC));
+  const playing = playGreenLit || playGreenDim || playAmberLit;
+  const chordOn = !!(b & (1 << BTN.SEL));
+  qaPlay.classList.toggle("active", playing);
+  qaRec.classList.toggle("active", frozen);
+  qaSel.classList.toggle("active", chordOn);
+  if (frozen !== lastFrozen) {
+    lastFrozen = frozen;
+    device.classList.toggle("frozen", frozen);
+    chassisFrame.classList.toggle("frozen", frozen);
+    if (bezelGlowEl) bezelGlowEl.setAttribute("stroke", frozen ? "#ff6a00" : "#00f0ff");
+    if (chassisEdgeEl) chassisEdgeEl.setAttribute("stroke", frozen ? "#ff6a00" : "#00f0ff");
+  }
+
+  // Sync dynamic KNOB 1..4 serigraphy with the currently lit page button
+  for (const bitStr of Object.keys(PAGE_KNOBS)) {
+    const bit = +bitStr;
+    if (b & (1 << bit)) {
+      if (bit !== activePageBit) {
+        activePageBit = bit;
+        PAGE_KNOBS[bit].forEach((lbl, idx) => {
+          if (dynamicKnobLabels[idx]) dynamicKnobLabels[idx].textContent = lbl;
+        });
+      }
+      break;
+    }
+  }
+
+  for (const x of Object.values(buttons)) {
+    const isLit = x.bit === BTN.PLAY ? (playGreenLit || playAmberLit) : !!(b & (1 << x.bit));
+    lightName(x, isLit, now);
+  }
+  BLACK_K.forEach((i) => lightName(keys[i], !!(k & (1 << i)), now));
+}
+
+// ---------------------------------------------------------------- Screen Reader (fm1-reader, unchanged protocol)
+const SR_HELLO = [0x7d, 0x53, 0x52, 1, 1], SR_BYE = [0x7d, 0x53, 0x52, 2], SR_WHERE = [0x7d, 0x53, 0x52, 3];
+const speakMode = () => document.querySelector('input[name="speak"]:checked').value;
+if (prefs.speakOpen) $("speak").open = true;
+$("speak").addEventListener("toggle", () => { prefs.speakOpen = $("speak").open; savePrefs(); });
+if (prefs.kbdOpen) $("kbd-guide").open = true;
+$("kbd-guide").addEventListener("toggle", () => { prefs.kbdOpen = $("kbd-guide").open; savePrefs(); });
+if (["sr", "voice", "off"].includes(prefs.speak)) document.querySelector(`input[name="speak"][value="${prefs.speak}"]`).checked = true;
+
+let helloTimer = null, heard = false, said = false, words = [], wordsReady = null, chain = Promise.resolve();
+let spoken = (s) => s, tts = null, ttsReady = null, last = null, liveFlip = false, keeping = 0;
+const wordsLib = import("./reader/words.js").then((m) => { spoken = m.spoken; return m; }).catch(() => null);
+function sysex(bytes) { send({ type: "sysex", bytes }); }
+function readerOn() {
+  if (!node || helloTimer || speakMode() === "off") return;
+  heard = said = false;
+  sysex(SR_HELLO);
+  helloTimer = setInterval(() => sysex(SR_HELLO), 2000);
+}
+function readerOff() {
+  if (!helloTimer) return;
+  clearInterval(helloTimer);
+  helloTimer = null;
+  sysex(SR_BYE);
+  $("where").disabled = $("again").disabled = true;
+  $("said").textContent = "";
+}
+async function loadWords(link) {
+  const file = (link.match(/[^/]+\.json$/) || [""])[0];
+  const lib = await wordsLib;
+  if (!lib || !file) return [];
+  for (const url of [`../words/${file}`, link]) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return lib.wordsOf(await r.json());
+    } catch { /* offline or not published yet */ }
+  }
+  return [];
+}
+function speak(text, now, keep) {
+  last = { text, now, keep };
+  $("said").textContent = text;
+  $("again").disabled = false;
+  if (speakMode() === "voice") {
+    if (!tts) return;
+    const p = tts.speak(text, { interrupt: now && !keeping });
+    if (keep) { keeping++; p.then(() => keeping--); }
+  } else if (speakMode() === "sr") {
+    liveFlip = !liveFlip;
+    (now || keep ? $("live-a") : $("live-p")).textContent = text + (liveFlip ? "" : "\u00a0");
+  }
+}
+function onSaid(bytes) {
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] !== 0xf0) continue;
+    const end = bytes.indexOf(0xf7, i);
+    if (end < 0) break;
+    const f = bytes.subarray(i + 1, end);
+    i = end;
+    if (f[0] !== 0x7d || f[1] !== 0x53 || f[2] !== 0x52) continue;
+    const str = (d) => String.fromCharCode(...d.filter((b) => b < 128));
+    if (f[3] === 1 && !heard) {
+      heard = true;
+      const [, link = ""] = str(f.subarray(5)).split("\0");
+      wordsReady = loadWords(link).then((w) => { words = w; });
+      $("where").disabled = false;
+      setTimeout(() => { if (!said && helloTimer) sysex(SR_WHERE); }, 400);
+    } else if (f[3] === 16) {
+      said = true;
+      const flags = f[4], screen = str(f.subarray(5));
+      // Sync scene card if firmware announced a scene name
+      const up = screen.toUpperCase();
+      SCENES.forEach((sc, idx) => { if (up.includes(sc.name)) { curScene = idx; highlightScene(idx); } });
+      chain = chain.then(() => wordsReady).then(() => speak(spoken(screen, words), !!(flags & 1), !!(flags & 2)));
+    }
+  }
+}
+async function voiceOn() {
+  if (!ttsReady) ttsReady = import("./reader/tts.js").then((m) => m.createTTS()).then((t) => (tts = t))
+    .catch(() => { showAlert("La voz integrada no pudo iniciarse en este navegador. Usa el lector del sistema."); ttsReady = null; });
+  const t = await ttsReady;
+  if (t) t.unlock();
+}
+document.querySelectorAll('input[name="speak"]').forEach((r) => r.addEventListener("change", () => {
+  prefs.speak = speakMode(); savePrefs();
+  if (tts && speakMode() !== "voice") tts.stop();
+  if (speakMode() === "voice") voiceOn().then(() => tts && tts.speak("Voice on"));
+  if (speakMode() === "off") readerOff(); else readerOn();
+}));
+$("where").addEventListener("click", () => sysex(SR_WHERE));
+$("again").addEventListener("click", () => last && speak(last.text, true, last.keep));
+
+// ---------------------------------------------------------------- localStorage persistence
+function loadStore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"), out = {};
+    for (const [o, b64] of Object.entries(raw)) out[o] = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+    return out;
+  } catch { return {}; }
+}
+function saveStore(store) {
+  try {
+    const raw = {};
+    for (const [o, u8] of Object.entries(store)) { let s = ""; for (const c of u8) s += String.fromCharCode(c); raw[o] = btoa(s); }
+    localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+  } catch { /* storage unavailable */ }
+}
+
+// ---------------------------------------------------------------- WebMIDI header badge sync (observes parts/midi.js)
+function syncMidiBadge() {
+  const pill = $("midi-pill"), txt = $("midi-pill-txt");
+  const box = document.querySelector(".bar .midi");
+  if (!navigator.requestMIDIAccess) {
+    pill.className = "pill";
+    txt.textContent = "WEBMIDI: N/A";
+    return;
+  }
+  if (!box) {
+    pill.className = "pill";
+    txt.textContent = "WEBMIDI: LISTO";
+    return;
+  }
+  const selects = box.querySelectorAll("select");
+  const pick = box.querySelector(".keys");
+  if (pick && !pick.hidden && selects.length >= 2) {
+    const inVal = selects[0].value, outVal = selects[1].value;
+    if (inVal || outVal) {
+      const label = inVal || outVal;
+      pill.className = "pill on";
+      txt.textContent = "MIDI: " + (label.length > 18 ? label.slice(0, 17) + "\u2026" : label);
+    } else {
+      pill.className = "pill amber";
+      txt.textContent = "WEBMIDI: ACTIVO";
+    }
+  } else {
+    pill.className = "pill";
+    txt.textContent = "WEBMIDI: PULSA MIDI PORTS";
+  }
+}
+const barEl = document.querySelector(".bar");
+new MutationObserver(syncMidiBadge).observe(barEl, { childList: true, subtree: true, attributes: true });
+barEl.addEventListener("change", syncMidiBadge);
+syncMidiBadge();
+
+// ---------------------------------------------------------------- Fullscreen toggle
+const fsBtn = $("fullscreen");
+function updateFsBtn() {
+  const on = !!document.fullscreenElement;
+  fsBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  fsBtn.textContent = on ? "Salir pantalla completa" : "Pantalla completa";
+}
+fsBtn.addEventListener("click", () => {
+  if (!document.fullscreenElement) {
+    (document.documentElement.requestFullscreen || $("stage").requestFullscreen).call(document.documentElement).catch(() => {});
+  } else {
+    document.exitFullscreen().catch(() => {});
+  }
+});
+document.addEventListener("fullscreenchange", updateFsBtn);
+
+// ---------------------------------------------------------------- Switching on (exact fm1-base AudioWorklet + parts bootstrap)
+const status = $("status"), cpu = $("cpu");
+let appPart = null, starting = null;
+function showAlert(t) { $("alert").textContent = t; }
+
+async function switchOn() {
+  if (node) return;
+  if (starting) return starting;
+  const go = $("go");
+  go.disabled = true;
+  go.textContent = "Inicializando\u2026";
+  status.textContent = "Cargando WebAssembly y AudioWorklet\u2026";
+  $("audio-pill").className = "pill amber";
+  $("audio-pill-txt").textContent = "AUDIO: BOOTING";
+  starting = (async () => {
+    try {
+      const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+      if (speakMode() === "voice") voiceOn();
+      const [wasm] = await Promise.all([
+        fetch("app.wasm").then((r) => { if (!r.ok) throw new Error(`app.wasm: ${r.status}`); return r.arrayBuffer(); }),
+        ac.audioWorklet.addModule("app_worklet.js").catch(() => {})
+          .then(() => ac.audioWorklet.addModule("worklet.js"))
+      ]);
+      node = new AudioWorkletNode(ac, "fm1", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      gain = ac.createGain();
+      gain.gain.value = $("mute").getAttribute("aria-pressed") === "true" ? 0 : 1;
+      node.connect(gain).connect(ac.destination);
+      const ready = new Promise((res) => {
+        node.port.onmessage = (e) => {
+          const m = e.data;
+          if (m.type === "ready") res();
+          else if (m.type === "frame") {
+            if (m.fb) drawScreen(m.fb);
+            drawLights(m.buttons, m.keys, m.dimButtons, m.dimKeys);
+            if (m.dimOp !== undefined) document.documentElement.style.setProperty("--dimop", m.dimOp);
+            if (m.said) onSaid(m.said);
+            window.emuLast = m;
+            if (m.load !== undefined) cpu.textContent = `CPU {{NAME}}: ${m.load}%`;
+            if (m.store) saveStore(m.store);
+          } else if (m.type === "log") {
+            sessionScript(m);
+          } else if (m.type === "app" && appPart && appPart.message) appPart.message(m);
+        };
+      });
+      // Load fm1-base emulator parts (midi, resample) + any app own part
+      appPart = await import("./app.js").catch(() => null);
+      if (appPart && appPart.attach) appPart.attach({ node, ac, status: (t) => showAlert(t) });
+      node.port.postMessage({ type: "load", wasm, store: loadStore(), master }, [wasm]);
+      await ready;
+      await ac.resume();
+      $("start").hidden = true;
+      controls.inert = false;
+      const khz = (ac.sampleRate / 1000).toFixed(1);
+      status.textContent = ac.sampleRate === 44100 ? "En l\u00ednea (44.1 kHz)." : `En l\u00ednea (audio a ${khz} kHz con resampling).`;
+      $("audio-pill").className = "pill on";
+      $("audio-pill-txt").textContent = `AUDIO: ${khz} KHZ`;
+      syncButtons(); syncKeys();
+      syncMidiBadge();
+      readerOn();
+      knobs.MASTER.hit.focus();
+    } catch (err) {
+      node = null;
+      go.disabled = false;
+      go.textContent = "Inicializar THE GRID";
+      status.textContent = "Apagado.";
+      $("audio-pill").className = "pill";
+      $("audio-pill-txt").textContent = "AUDIO: ERROR";
+      showAlert("No se pudo iniciar: " + (err && err.message || err) + ". Usa Chrome, Edge, Firefox o Safari actualizado.");
+    } finally {
+      starting = null;
+    }
+  })();
+  return starting;
+}
+
+$("go").addEventListener("click", switchOn);
+$("mute").addEventListener("click", () => {
+  const on = $("mute").getAttribute("aria-pressed") !== "true";
+  $("mute").setAttribute("aria-pressed", on ? "true" : "false");
+  $("mute").textContent = on ? "Activar audio" : "Silenciar";
+  if (gain) gain.gain.value = on ? 0 : 1;
+});
+$("session").addEventListener("click", () => send({ type: "log" }));
+$("reset").addEventListener("click", () => {
+  if ($("reset").dataset.armed) {
+    try { localStorage.removeItem(STORE_KEY); } catch {}
+    location.reload();
+  } else {
+    $("reset").dataset.armed = "1";
+    $("reset").textContent = "Confirmar reset";
+  }
+});
+</script>
+</body>
+</html>
