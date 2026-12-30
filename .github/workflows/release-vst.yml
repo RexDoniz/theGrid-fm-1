@@ -26,8 +26,8 @@ jobs:
   build:
     name: Build (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
-    fail-fast: false
     strategy:
+      fail-fast: false
       matrix:
         include:
           - platform: windows
@@ -95,19 +95,24 @@ jobs:
 
       - name: Verify DSP <-> Plugin synchronization
         shell: bash
-        run: python3 plugin/scripts/verify_dsp_sync.py
+        run: |
+          if command -v python3 >/dev/null 2>&1; then
+            python3 plugin/scripts/verify_dsp_sync.py
+          else
+            python plugin/scripts/verify_dsp_sync.py
+          fi
 
       - name: Configure and build plugin (Windows)
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $DpfArg = ""
+          $DpfArgs = @()
           $DpfLocal = Join-Path $PWD "plugin\build\_deps\dpf-src"
           if (Test-Path (Join-Path $DpfLocal "CMakeLists.txt")) {
-            $DpfArg = "-DFETCHCONTENT_SOURCE_DIR_DPF=$DpfLocal"
+            $DpfArgs = @("-DFETCHCONTENT_SOURCE_DIR_DPF=$DpfLocal")
           }
-          cmake -S plugin -B plugin/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl $DpfArg
+          cmake -S plugin -B plugin/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl @DpfArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build plugin/build --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -119,14 +124,14 @@ jobs:
           $ErrorActionPreference = "Stop"
           & ".\plugin\build\plugin_dsp_verify.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -c "
+          @'
           import ctypes, pathlib
           c = ctypes.WinDLL(str(pathlib.Path('plugin/build/bin/THE-GRID.clap').resolve()))
           assert hasattr(c, 'clap_entry'), 'missing clap_entry'
           v = ctypes.WinDLL(str(pathlib.Path('plugin/build/bin/THE-GRID.vst3/Contents/x86_64-win/THE-GRID.vst3').resolve()))
           assert hasattr(v, 'GetPluginFactory'), 'missing GetPluginFactory'
           print('ok  CLAP & VST3 Windows exports verified')
-          "
+          '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $Ver = "${{ steps.ver.outputs.ver }}"
           $Tag = "${{ steps.ver.outputs.tag }}"
