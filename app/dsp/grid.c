@@ -9,7 +9,12 @@
 #else
 #define EN_POOL __attribute__((section(".pool")))
 #endif
+#ifdef _MSC_VER
+#include <intrin.h>
+#define BARRIER() _ReadWriteBarrier()
+#else
 #define BARRIER() __asm__ volatile("" ::: "memory")
+#endif
 
 /* ----------------------------------------------------------- metadata --- */
 const char *const EN_NOTE_NAME[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};

@@ -10,7 +10,7 @@
 #ifdef APP_VERSION
 #define EN_VERSION APP_VERSION
 #else
-#define EN_VERSION "0.2.0"
+#define EN_VERSION "0.3.0"
 #endif
 
 /* Safe flash store map (identical safe sectors to fm1-amb) */
