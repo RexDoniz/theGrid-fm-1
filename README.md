@@ -10,7 +10,7 @@ Sintetizador cinematográfico inspirado en *TRON: Legacy* para el **M-VAVE FM-1*
 
 ## Motor sonoro
 
-Motor DSP en punto flotante simple a 44.1 kHz (`app/dsp/grid.c`) con cinco capas, audio grabable por USB, MIDI In/Out con sincronización de reloj y soporte para el [Lector de pantalla FM-1](https://charlesvestal.github.io/fm1-reader/):
+Motor DSP en punto flotante simple a 44.1 kHz (`app/dsp/grid.c`) con cinco capas, protección automática de bocina interna (techo seguro y filtro pasa-altos al usar la bocina, rango completo en audífonos/línea), audio grabable por USB, MIDI In/Out (notas, reloj, Program Change y CC) y soporte para el [Lector de pantalla FM-1](https://charlesvestal.github.io/fm1-reader/):
 
 - **Legacy Pad** — Supersaw estéreo PolyBLEP de 4 voces (`BRASS` estilo CS-80 / `STRINGS` Adagio), filtro pasa-bajos resonante ZDF y vibrato orgánico.
 - **Grid Bass** — Sub-oscilador senoidal (−1 oct) + diente de sierra PolyBLEP, filtro ZDF, saturación analógica (`tanh`), *glide*, bajo pedal y *sidechain pump*.
@@ -18,7 +18,7 @@ Motor DSP en punto flotante simple a 44.1 kHz (`app/dsp/grid.c`) con cinco capas
 - **Data Sparks** — Armónicos cristalinos FM de 2 voces que flotan en las escenas introspectivas.
 - **Digital Cathedral** — *Juno Stereo Ensemble Chorus* → *Ping-Pong Delay* sincronizado al tempo → Reverb de placa Dattorro con *Shimmer* (+1 oct) y **FREEZE** infinito.
 
-La pantalla de 240×240 incluye animación de arranque, arena reactiva de **Light Cycles**, espectro en vivo y coreografía en los 27 LEDs del teclado.
+La pantalla de 240×240 incluye encendido estilo televisor CRT de los 80 (con animación y audio procedural de estática), arena reactiva de **Light Cycles**, espectro en vivo y coreografía en los 27 LEDs del teclado. Al encender, el FM-1 inicia en pausa hasta pulsar **PLAY** o tocar las teclas.
 
 ## Escenas
 
@@ -45,6 +45,7 @@ Ocho escenas con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phryg
 | **SEL · PRESETS · ALGORITHM** | Alternar `POLY`/`CHORD` · elegir escena (01–08) · patrón de arpegio (en `SEQ`: escala) |
 | **SELECT** | Cambiar de página (manteniendo **HOME**: BPM `55–150`) |
 | **SAVE** | Guardar las 8 escenas en flash (mantener **1.5 s**: restablecer escena actual) |
+| **MIDI In (USB / Web)** | Notas, reloj MIDI, `Program Change` (escenas), `CC 64` (Sustain), `CC 1` (Mod), `CC 74` (Cutoff) |
 
 | Botón | Página | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
 |---|---|---|---|---|---|

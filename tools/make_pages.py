@@ -319,6 +319,7 @@ python3 base/tools/fm1_install.py tron-X.Y.Z.fwsc</pre>
       <tr><td><strong>SEL · PRESETS · ALGORITHM</strong></td><td>Alternar POLY/CHORD · cambiar entre las 8 escenas · patrón de arpegio / escala</td></tr>
       <tr><td><strong>HOME · ENV · ARP · LFO · SEQ · FX · GLO</strong></td><td>Las 7 páginas del sintetizador; gira <strong>KNOB 1–4</strong> para editar sus parámetros</td></tr>
       <tr><td><strong>SELECT · OCT− / OCT+ · SAVE</strong></td><td>Cambiar de página (con HOME: BPM) · octava · guardar escenas (1.5 s: resetear escena)</td></tr>
+      <tr><td><strong>MIDI In (USB / Web)</strong></td><td>Notas, reloj MIDI, <code>Program Change</code> (escenas), <code>CC 64</code> Sustain, <code>CC 1</code> Mod y <code>CC 74</code> Cutoff</td></tr>
     </tbody>
   </table>
 
