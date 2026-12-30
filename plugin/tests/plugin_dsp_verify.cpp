@@ -103,6 +103,55 @@ int main()
         std::fprintf(stderr, "FAIL: panic did not clear state\n");
         return 1;
     }
+
+    /* 4. Long-run stability at 48 kHz: maxed Reverb + Shimmer + Delay + Freeze + scene switch */
+    {
+        rs.reset(48000.0);
+        int16_t par[P_NPARAMS];
+        uint16_t pool = 0;
+        en_scene(6, par, &pool);
+        for (int p = 0; p < P_NPARAMS; ++p) en_set(p, par[p]);
+        en_pool(pool);
+        en_scene_load(6);
+        en_set(P_REVERB, 100);
+        en_set(P_SHIMMER, 100);
+        en_set(P_DELAY, 100);
+        en_play(1);
+        std::vector<float> bufL(256), bufR(256);
+        for (int b = 0; b < 8000; ++b) {
+            if (b == 4000) en_freeze(1);
+            if (b == 5500) en_freeze(0);
+            rs.process(bufL.data(), bufR.data(), 256u, 3482u);
+            for (int i = 0; i < 256; ++i) {
+                if (!std::isfinite(bufL[i]) || !std::isfinite(bufR[i])) {
+                    std::fprintf(stderr, "FAIL: non-finite sample in long-run 48kHz test at block %d\n", b);
+                    return 1;
+                }
+            }
+        }
+        en_scene(0, par, &pool);
+        for (int p = 0; p < P_NPARAMS; ++p) en_set(p, par[p]);
+        en_pool(pool);
+        en_scene_load(0);
+        en_play(1);
+        float sum = 0.0f, lo = 2.0f, hi = -2.0f;
+        for (int b = 0; b < 200; ++b) {
+            rs.process(bufL.data(), bufR.data(), 256u, 3482u);
+            for (int i = 0; i < 256; ++i) {
+                sum += bufL[i];
+                if (bufL[i] < lo) lo = bufL[i];
+                if (bufL[i] > hi) hi = bufL[i];
+            }
+        }
+        const float mean = sum / (200.0f * 256.0f);
+        const float p2p  = hi - lo;
+        if (std::fabs(mean) >= 0.15f || p2p <= 0.04f) {
+            std::fprintf(stderr, "FAIL: long-run 48kHz DC-lock/silence (mean=%.4f p2p=%.4f)\n", mean, p2p);
+            return 1;
+        }
+        std::printf("ok  long-run 48 kHz stability (mean=%.4f p2p=%.3f)\n", mean, p2p);
+    }
+
     GridBridge::MidiPacket pkt;
     while (GridBridge::popMidiOut(pkt)) {}
     GridBridge::release(&ownerTag);

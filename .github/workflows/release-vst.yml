@@ -72,16 +72,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Setup MSVC x64 (Windows)
+      - name: Setup MSYS2 MinGW-w64 UCRT64 (Windows)
         if: matrix.platform == 'windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: msys2/setup-msys2@v2
         with:
-          arch: x64
-
-      - name: Install Ninja (Windows)
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        run: python -m pip install --quiet ninja
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
 
       - name: Install system dependencies (Linux)
         if: matrix.platform == 'linux'
@@ -104,18 +104,34 @@ jobs:
 
       - name: Configure and build plugin (Windows)
         if: matrix.platform == 'windows'
-        shell: pwsh
+        shell: msys2 {0}
         run: |
-          $ErrorActionPreference = "Stop"
-          $DpfArgs = @()
-          $DpfLocal = Join-Path $PWD "plugin\build\_deps\dpf-src"
-          if (Test-Path (Join-Path $DpfLocal "CMakeLists.txt")) {
-            $DpfArgs = @("-DFETCHCONTENT_SOURCE_DIR_DPF=$DpfLocal")
-          }
-          cmake -S plugin -B plugin/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl @DpfArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          set -euo pipefail
+          DPF_ARG=()
+          if [ -f "plugin/build/_deps/dpf-src/CMakeLists.txt" ]; then
+            DPF_ARG=("-DFETCHCONTENT_SOURCE_DIR_DPF=$(cygpath -m "${PWD}/plugin/build/_deps/dpf-src")")
+          fi
+          cmake -S plugin -B plugin/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_CXX_COMPILER=g++ \
+            "${DPF_ARG[@]}"
           cmake --build plugin/build --parallel
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify self-contained DLL dependencies (Windows)
+        if: matrix.platform == 'windows'
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          for bin in plugin/build/bin/THE-GRID.exe plugin/build/bin/THE-GRID.clap plugin/build/bin/THE-GRID.vst3/Contents/x86_64-win/THE-GRID.vst3; do
+            dlls="$(objdump -p "${bin}" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p')"
+            if echo "${dlls}" | grep -qiE '^(libgcc|libstdc\+\+|libwinpthread|libjack)'; then
+              echo "FAIL: forbidden non-system DLL dependency in ${bin}:"
+              echo "${dlls}"
+              exit 1
+            fi
+            echo "ok  ${bin}: $(echo "${dlls}" | tr '\n' ' ')"
+          done
 
       - name: Verify plugin binaries and package (Windows)
         if: matrix.platform == 'windows'
@@ -124,15 +140,23 @@ jobs:
           $ErrorActionPreference = "Stop"
           & ".\plugin\build\plugin_dsp_verify.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          @'
+          $PythonExe = (Get-Command python -ErrorAction SilentlyContinue).Source
+          if (-not $PythonExe) { throw "python not found on PATH" }
+          $SavedPath = $env:PATH
+          try {
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            @'
           import ctypes, pathlib
           c = ctypes.WinDLL(str(pathlib.Path('plugin/build/bin/THE-GRID.clap').resolve()))
           assert hasattr(c, 'clap_entry'), 'missing clap_entry'
           v = ctypes.WinDLL(str(pathlib.Path('plugin/build/bin/THE-GRID.vst3/Contents/x86_64-win/THE-GRID.vst3').resolve()))
           assert hasattr(v, 'GetPluginFactory'), 'missing GetPluginFactory'
-          print('ok  CLAP & VST3 Windows exports verified')
-          '@ | python -
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          print('ok  CLAP & VST3 Windows exports verified (System32-only PATH)')
+          '@ | & $PythonExe -
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            $env:PATH = $SavedPath
+          }
           $Ver = "${{ steps.ver.outputs.ver }}"
           $Tag = "${{ steps.ver.outputs.tag }}"
           $Stage = "dist/THE-GRID-VST-${Tag}-windows"
@@ -147,7 +171,7 @@ jobs:
           Installation:
             - VST3:       Copy THE-GRID.vst3 to C:\Program Files\Common Files\VST3\
             - CLAP:       Copy THE-GRID.clap to C:\Program Files\Common Files\CLAP\
-            - Standalone: Run THE-GRID.exe directly
+            - Standalone: Run THE-GRID.exe directly (native WASAPI audio + WinMM MIDI, no JACK required)
           License: MPL-2.0
           "@ | Set-Content -Path "$Stage/README-INSTALL.txt" -Encoding UTF8
           Compress-Archive -Path "$Stage/*" -DestinationPath "dist/THE-GRID-VST-${Tag}-windows.zip" -CompressionLevel Optimal

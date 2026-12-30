@@ -139,6 +139,54 @@ int main(void)
     en_sustain(0);
     en_panic();
 
+    /* 7. Long-run stability: maxed Reverb + Shimmer + Delay + Freeze must never DC-lock or silence output */
+    en_scene(6, par, &pool); /* 07 SEA OF SIM (highest reverb/shimmer) */
+    for (int p = 0; p < P_NPARAMS; p++) en_set(p, par[p]);
+    en_pool(pool);
+    en_scene_load(6);
+    en_set(P_REVERB, 100);
+    en_set(P_SHIMMER, 100);
+    en_set(P_DELAY, 100);
+    en_play(1);
+    {
+        int32_t buf[256 * 2];
+        for (int b = 0; b < 16000; b++) {
+            if (b == 8000) en_freeze(1);
+            if (b == 11000) en_freeze(0);
+            en_render(buf, 256, 4096);
+            for (int i = 0; i < 256 * 2; i++) {
+                float s = (float)buf[i] / 8388608.0f;
+                if (!isfinite(s)) {
+                    fprintf(stderr, "FAIL: non-finite sample in long-run test at block %d\n", b);
+                    return 1;
+                }
+            }
+        }
+        /* Switch back to Scene 01 and verify clean AC audio (no DC lockup) */
+        en_scene(0, par, &pool);
+        for (int p = 0; p < P_NPARAMS; p++) en_set(p, par[p]);
+        en_pool(pool);
+        en_scene_load(0);
+        en_play(1);
+        float sum = 0.0f, lo = 2.0f, hi = -2.0f;
+        for (int b = 0; b < 200; b++) {
+            en_render(buf, 256, 4096);
+            for (int i = 0; i < 256; i++) {
+                float fl = (float)buf[2 * i] / 8388608.0f;
+                sum += fl;
+                if (fl < lo) lo = fl;
+                if (fl > hi) hi = fl;
+            }
+        }
+        float mean = sum / (200.0f * 256.0f);
+        float p2p = hi - lo;
+        if (fabsf(mean) >= 0.15f || p2p <= 0.04f) {
+            fprintf(stderr, "FAIL: long-run DC-lock/silence after scene switch (mean=%.4f p2p=%.4f)\n", mean, p2p);
+            return 1;
+        }
+        printf("long-run stability   mean=%.4f p2p=%.3f\n", mean, p2p);
+    }
+
     printf("grid_test passed (midi_out=%u)\n", midi_count);
     return 0;
 }
