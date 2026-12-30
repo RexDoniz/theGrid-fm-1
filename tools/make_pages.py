@@ -440,6 +440,69 @@ ol.steps li:last-child { margin-bottom: 0; }
   box-shadow: 0 0 28px rgba(0, 240, 255, 0.16);
 }
 #vst-spec { width: 100%; height: 100%; display: block; }
+.rel-list { display: grid; gap: 12px; margin: 0 0 1rem; }
+.rel-item {
+  background: var(--panel);
+  border: 1px solid var(--grid-hi);
+  clip-path: var(--chamfer-sm);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+.rel-item.latest {
+  border-color: rgba(0, 240, 255, 0.85);
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.12);
+}
+.rel-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 13px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background .18s;
+}
+.rel-item summary::-webkit-details-marker { display: none; }
+.rel-item summary:hover { background: var(--panel-hi); }
+.rel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 1.05rem/1.2 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--cyan-hot);
+}
+.rel-date { font: 400 0.82rem/1 "Barlow", sans-serif; color: var(--muted); letter-spacing: 0.02em; text-transform: none; }
+.rel-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.rel-body {
+  padding: 4px 16px 15px;
+  border-top: 1px solid rgba(0, 59, 92, 0.72);
+  color: var(--text);
+  font-size: 0.92rem;
+}
+.rel-body h3, .rel-body h4 {
+  font: 700 0.92rem/1.2 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--clu-hot);
+  margin: 0.9rem 0 0.35rem;
+}
+.rel-body p { margin: 0.45rem 0; color: var(--muted); }
+.rel-body ul, .rel-body ol { margin: 0.35rem 0 0.65rem; padding-left: 1.35rem; color: var(--text); }
+.rel-body li { margin: 0.22rem 0; }
+.rel-body a { color: var(--cyan); }
+.rel-link {
+  display: inline-block;
+  margin-top: 8px;
+  font: 600 0.82rem/1 "Barlow Semi Condensed", sans-serif;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--clu-hot);
+  text-decoration: none;
+}
+.rel-link:hover { color: var(--cyan-hot); }
 footer {
   margin-top: 2.8rem;
   padding-top: 1.2rem;
@@ -708,6 +771,53 @@ SHARED_JS = """
     if (!reduced) requestAnimationFrame(frame);
   }
   frame();
+
+  /* 3. Safe lightweight Markdown renderer for GitHub Release notes */
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function fmtInline(s) {
+    let t = escHtml(s);
+    t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+    t = t.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
+    t = t.replace(/\\[([^\\]]+)\\]\\((https:\\/\\/[^)\\s]+)\\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    return t;
+  }
+  window.__gridRenderMd = function(rawMd) {
+    const cleaned = String(rawMd || '').replace(/<!--[\\s\\S]*?-->/g, '');
+    const lines = cleaned.split(/\\r?\\n/);
+    let out = '', inList = '', inCode = false;
+    const closeList = () => { if (inList) { out += '</' + inList + '>'; inList = ''; } };
+    for (const rawLine of lines) {
+      const line = rawLine.trimEnd();
+      const tr = line.trim();
+      if (tr.startsWith('```')) {
+        closeList();
+        if (!inCode) { out += '<pre>'; inCode = true; }
+        else { out += '</pre>'; inCode = false; }
+        continue;
+      }
+      if (inCode) { out += escHtml(line) + '\\n'; continue; }
+      if (!tr || tr === '---' || tr.startsWith('|')) { closeList(); continue; }
+      if (tr.startsWith('#### ')) { closeList(); out += '<h4>' + fmtInline(tr.slice(5)) + '</h4>'; }
+      else if (tr.startsWith('### ')) { closeList(); out += '<h4>' + fmtInline(tr.slice(4)) + '</h4>'; }
+      else if (tr.startsWith('## ')) { closeList(); out += '<h3>' + fmtInline(tr.slice(3)) + '</h3>'; }
+      else if (/^[-*]\\s+/.test(tr)) {
+        if (inList !== 'ul') { closeList(); out += '<ul>'; inList = 'ul'; }
+        out += '<li>' + fmtInline(tr.replace(/^[-*]\\s+/, '')) + '</li>';
+      } else if (/^\\d+\\.\\s+/.test(tr)) {
+        if (inList !== 'ol') { closeList(); out += '<ol>'; inList = 'ol'; }
+        out += '<li>' + fmtInline(tr.replace(/^\\d+\\.\\s+/, '')) + '</li>';
+      } else {
+        closeList();
+        out += '<p>' + fmtInline(tr) + '</p>';
+      }
+    }
+    closeList();
+    if (inCode) out += '</pre>';
+    return out;
+  };
+  window.__gridEscHtml = escHtml;
 })();
 """
 
@@ -804,6 +914,11 @@ python3 base/tools/fm1_install.py tron-X.Y.Z.fwsc</pre>
     </tbody>
   </table>
 
+  <h2 id="novedades">Historial de versiones y novedades</h2>
+  <div id="release-changelog" class="rel-list">
+    <p class="note">Consultando las últimas notas de actualización en <a href="__REPO__/releases" style="color:var(--clu-hot)">GitHub Releases</a>…</p>
+  </div>
+
   <footer>
     <p>
       Construido por <strong>REX</strong> sobre <a href="https://github.com/charlesvestal/fm1-base">fm1-base</a> y
@@ -818,6 +933,45 @@ python3 base/tools/fm1_install.py tron-X.Y.Z.fwsc</pre>
   </footer>
 </main>
 <script>__SHARED_JS__</script>
+<script>
+(function() {
+  const box = document.getElementById('release-changelog');
+  if (!box) return;
+  const esc = window.__gridEscHtml || (s => String(s || ''));
+  const renderMd = window.__gridRenderMd || (s => '<p>' + esc(s) + '</p>');
+  fetch('https://api.github.com/repos/__REPO_SLUG__/releases?per_page=5')
+    .then(r => r.ok ? r.json() : [])
+    .then(list => {
+      const rels = (Array.isArray(list) ? list : []).filter(x => !x.draft).slice(0, 4);
+      if (!rels.length) {
+        box.innerHTML = '<p class="note">Aún no hay notas publicadas. Visita <a href="__REPO__/releases" style="color:var(--clu-hot)">GitHub Releases</a>.</p>';
+        return;
+      }
+      box.innerHTML = rels.map((rel, idx) => {
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const hasFw = assets.some(a => /\\.fwsc$/i.test(a.name));
+        const hasWin = assets.some(a => /-windows\\.zip$/i.test(a.name));
+        const hasMac = assets.some(a => /-macos\\.zip$/i.test(a.name));
+        const hasLin = assets.some(a => /-linux\\.zip$/i.test(a.name));
+        const pills = [];
+        if (idx === 0) pills.push('<span class="pill">Última</span>');
+        if (hasFw) pills.push('<span class="pill">FM-1 .fwsc</span>');
+        if (hasWin || hasMac || hasLin) pills.push('<span class="pill amber">VST / CLAP</span>');
+        const dt = rel.published_at ? new Date(rel.published_at).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        return '<details class="rel-item' + (idx === 0 ? ' latest' : '') + '"' + (idx === 0 ? ' open' : '') + '>' +
+          '<summary><div class="rel-head"><span>' + esc(rel.name || rel.tag_name) + '</span>' +
+          (dt ? '<span class="rel-date">' + esc(dt) + '</span>' : '') + '</div>' +
+          '<div class="rel-badges">' + pills.join('') + '</div></summary>' +
+          '<div class="rel-body">' + renderMd(rel.body || 'Sin notas adicionales.') +
+          '<a class="rel-link" href="' + esc(rel.html_url) + '" target="_blank" rel="noopener">Ver release y descargas en GitHub →</a>' +
+          '</div></details>';
+      }).join('');
+    })
+    .catch(() => {
+      box.innerHTML = '<p class="note">No se pudo cargar el historial en vivo. Consulta todas las notas en <a href="__REPO__/releases" style="color:var(--clu-hot)">GitHub Releases</a>.</p>';
+    });
+})();
+</script>
 </body>
 </html>
 """
@@ -841,6 +995,7 @@ VST_PAGE = """<!doctype html>
     <a href="../">← Inicio</a>
     <a href="../emu/">Emulador Web</a>
     <a class="active" href="./">VST / CLAP / Standalone</a>
+    <a href="../#novedades">Novedades</a>
     <a href="../install/">Instalador FM-1</a>
     <a href="__REPO__">GitHub</a>
   </nav>
@@ -890,6 +1045,13 @@ VST_PAGE = """<!doctype html>
       <span class="meta" id="meta-sums">THE-GRID-VST-SHA256SUMS.txt</span>
     </a>
   </div>
+
+  <details id="vst-changelog-box" class="details-box" style="margin-bottom:1.6rem">
+    <summary>Novedades y notas de esta versión</summary>
+    <div id="vst-changelog" class="rel-body" style="padding:8px 2px 2px;border-top:0">
+      <p>Cargando notas del release desde GitHub…</p>
+    </div>
+  </details>
 
   <h2>Compatibilidad con DAWs y sistemas operativos</h2>
   <table>
@@ -1032,6 +1194,12 @@ VST_PAGE = """<!doctype html>
     setCard('dl-macos',   'meta-macos',   mac);
     setCard('dl-linux',   'meta-linux',   lin);
     setCard('dl-sums',    'meta-sums',    sums);
+    const chBox = document.getElementById('vst-changelog');
+    if (chBox && window.__gridRenderMd) {
+      chBox.innerHTML = window.__gridRenderMd(rel.body || 'Sin notas adicionales.') +
+        '<a class="rel-link" href="' + (window.__gridEscHtml ? window.__gridEscHtml(rel.html_url) : rel.html_url) +
+        '" target="_blank" rel="noopener">Abrir release completo en GitHub →</a>';
+    }
     return true;
   }
 

@@ -37,8 +37,20 @@ jobs:
           if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
             [[ "$draft" == true ]] || { echo 'Refusing to rebuild a public release'; exit 1; }
           else
-            cat > /tmp/release-notes.md <<EOF
-          ## Cómo instalar THE GRID $version en tu M-VAVE FM-1
+            notes_auto="$(gh api "repos/${GH_REPO}/releases/generate-notes" \
+              -f tag_name="$GITHUB_REF_NAME" --jq '.body' 2>/dev/null || true)"
+            if [[ -z "${notes_auto}" ]]; then
+              notes_auto="- Actualización de mantenimiento y mejoras generales."
+            fi
+            {
+              echo "## Novedades en THE GRID $version"
+              echo ""
+              echo "${notes_auto}"
+              echo ""
+              echo "---"
+              echo ""
+              cat <<EOF
+          ## Firmware M-VAVE FM-1: cómo instalar THE GRID $version
 
           ### Opción 1: Instalador web (recomendado, sin instalar programas)
           1. Abre **https://rexdoniz.github.io/theGrid-fm-1/install/** en **Google Chrome** o **Microsoft Edge**.
@@ -61,6 +73,7 @@ jobs:
           - **Emulador en el navegador:** https://rexdoniz.github.io/theGrid-fm-1/emu/
           - **Restaurar firmware oficial de M-VAVE:** usa la sección *Back to the stock firmware* al final del [instalador web](https://rexdoniz.github.io/theGrid-fm-1/install/) o la herramienta oficial **M-UPGRADE 3.11+**.
           EOF
+            } > /tmp/release-notes.md
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
               --title "$TITLE $version" --notes-file /tmp/release-notes.md "${flags[@]}"
           fi
