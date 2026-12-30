@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
-# AMB-1's release: built from source on GitHub by the shared FM-1 builder, its packages signed with build
-# provenance (BUILDING.md, Publishing a release). From fm1-base's template, as LOOM-8's; after X0X's
-# (charlesvestal/fm1-x0x#25, by Kerem Kilic) and Melodee's (keremimo/melodee 4f5fb6d).
+# THE GRID release workflow: built from source on GitHub by the shared FM-1 builder,
+# with build provenance attestations (zvenson/fm1-build@v1).
 name: Build and attest firmware
 
 on:
@@ -13,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: amb-release-${{ github.ref }}
+  group: tron-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -26,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TITLE: AMB-1
+          TITLE: THE GRID
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" != refs/tags/* ]]; then exit 0; fi
@@ -55,17 +54,16 @@ jobs:
       tests-block: true
       build: |
         set -euo pipefail
-        pkg=amb
-        # the builder checks out without submodules: fm1-base (base/) and its felucca-bsp (base/bsp/), at the
-        # commits this one links
+        pkg=tron
+        # Check out submodules: fm1-base (base/) and felucca-bsp (base/bsp/)
         git submodule update --init --recursive
-        # the fonts' OpenType features (base/tools/gen_font.py): Pillow's raqm, which loads the system's FriBiDi
+        # Font OpenType features (base/tools/gen_font.py): Pillow's raqm needs FriBiDi
         sudo apt-get install -y -qq libfribidi0
         python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
         test "$(git -C "$AC79_SDK" rev-parse HEAD)" = d179b4484759423312073f5fbb232501aa491047
-        # Emscripten for the .rfm1 (host apps: RemoteFM1), a fixed version from emsdk at a fixed commit
+        # Emscripten for the .rfm1 and browser emulator test (pinned emsdk 6.0.10)
         git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
-        git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8   # emsdk 6.0.10
+        git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8
         "$RUNNER_TEMP/emsdk/emsdk" install 6.0.10
         "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.10
         set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u
@@ -76,9 +74,7 @@ jobs:
           ./build.sh --release "$version"
           cp "app/build/$pkg-$version.fwsc" build/release-assets/
           cp "app/build/$pkg.bin" "build/release-assets/$pkg-$version-app.bin"
-          # (the tests check the update path against app/build/$pkg.fwsc: there, the release package itself)
           cp "app/build/$pkg-$version.fwsc" "app/build/$pkg.fwsc"
-          # the app for host apps (base/README.md, .rfm1)
           ./build.sh --rfm1 --release "$version"
           cp "app/build/$pkg-$version.rfm1" build/release-assets/
         else
@@ -88,11 +84,10 @@ jobs:
           ./build.sh --rfm1
           cp app/build/rfm1/"$pkg"-dev+*.rfm1 "build/release-assets/$pkg.rfm1"
         fi
-        # the firmware described for hubs (base/docs/FIRMWARE-JSON.md)
         cp app/build/firmware.json build/release-assets/
       test: |
         set -euo pipefail
-        pkg=amb
+        pkg=tron
         [ -f "app/build/$pkg.fwsc" ]
         sh tests/run_tests.sh
       packages: build/release-assets/*

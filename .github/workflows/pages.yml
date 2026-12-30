@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MPL-2.0
+# Builds THE GRID's browser WebAssembly emulator (+ Web MIDI installer when a release exists)
+# and deploys the static preview site to the gh-pages branch for free GitHub Pages hosting.
+name: Deploy web preview (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ["Build and attest firmware"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tron-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          submodules: recursive
+
+      - name: Install Pillow (with raqm/FriBiDi) for font generation
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfribidi0 python3-pil
+          if ! python3 -c "from PIL import features; assert features.check('raqm')" 2>/dev/null; then
+            python3 -m pip install --break-system-packages -q --upgrade Pillow
+          fi
+          python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
+
+      - name: Cache Emscripten SDK 6.0.10
+        id: emsdk-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-6.0.10-ubuntu-24.04
+
+      - name: Install Emscripten SDK 6.0.10
+        if: steps.emsdk-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/emscripten-core/emsdk.git ~/emsdk
+          git -C ~/emsdk checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8
+          ~/emsdk/emsdk install 6.0.10
+          ~/emsdk/emsdk activate 6.0.10
+
+      - name: Build browser emulator and assemble preview site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          set +u; source ~/emsdk/emsdk_env.sh; set -u
+          emcc --version
+
+          # Look for the latest published release containing tron-*.fwsc
+          latest_tag="$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
+          if [[ -z "$latest_tag" ]]; then
+            latest_tag="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
+          fi
+
+          fwsc=""
+          ver=""
+          if [[ -n "$latest_tag" ]]; then
+            mkdir -p build/latest-release
+            if gh release download "$latest_tag" --pattern 'tron-*.fwsc' --dir build/latest-release --clobber 2>/dev/null; then
+              fwsc="$(ls build/latest-release/tron-*.fwsc 2>/dev/null | head -n 1 || true)"
+              ver="${latest_tag#v}"
+            fi
+          fi
+
+          if [[ -n "$fwsc" && -n "$ver" ]]; then
+            echo "Building web emulator + installer for release v$ver ($fwsc)"
+            ./build.sh --web --release "$ver"
+            node tests/host/emu_test.mjs app/build/emu/app.wasm
+            python3 tools/make_pages.py --pkg "$fwsc" --version "$ver" --out app/build/pages
+            echo "SITE_LABEL=v$ver" >> "$GITHUB_ENV"
+          else
+            echo "Building web emulator preview (no published .fwsc release found yet)"
+            ./build.sh --web
+            node tests/host/emu_test.mjs app/build/emu/app.wasm
+            python3 tools/make_pages.py --emu-only --out app/build/pages
+            echo "SITE_LABEL=dev-$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Publish to gh-pages branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd app/build/pages
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Deploy THE GRID web preview (${SITE_LABEL})"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null 2>&1 || true

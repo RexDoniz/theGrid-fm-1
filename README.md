@@ -6,7 +6,11 @@ saturado, un arpegiador *Berlin-school* en semicorcheas, armónicos cristalinos 
 catedral con *shimmer* y **FREEZE** infinito, todo acompañado por una interfaz neón con **Light
 Cycles** reactivos al audio.
 
+- **Pruébalo en tu navegador (gratis, sin FM-1):** <https://rexdoniz.github.io/theGrid-fm-1/emu/>
+- **Sitio y previsualización en vivo:** <https://rexdoniz.github.io/theGrid-fm-1/>
+- **Descarga de versiones (Releases):** [GitHub Releases](https://github.com/RexDoniz/theGrid-fm-1/releases)
 - **Autor:** Rex
+- **Versión actual:** `v0.1.0`
 - **Hardware compatible:** M-VAVE FM-1 (flash `856014` y `B36014`)
 - **Funciones:** Audio por USB (grabable directamente en tu computadora), MIDI In/Out con reloj
   MIDI, detección automática de audífonos/bocina y soporte para el
@@ -97,9 +101,30 @@ cadena de herramientas están documentados en [BUILDING.md](BUILDING.md):
 
 ```sh
 ./build.sh                                              # compila app/build/tron.fwsc
+./build.sh --release 0.1.0                              # compila app/build/tron-0.1.0.fwsc (identidad FM-1_8000100)
 ./build.sh --web                                        # compila el emulador web (app/build/emu/) con Emscripten
 ./build.sh --host                                       # compila el simulador de escritorio
 python3 base/tools/fm1_install.py app/build/tron.fwsc   # instala el firmware en el FM-1 por USB
+```
+
+## Versionado y publicaciones
+
+El proyecto sigue **Versionado Semántico (`vMAJOR.MINOR.PATCH`)**, compatible con el identificador
+de paquete de `fm1-base` (`FM-1_8XXYYZZ`):
+
+- **`0.1.0`** — Primera versión pública para pruebas (emulador web y firmware FM-1).
+- **`0.1.x` (PATCH)** — Corrección de errores y ajustes finos de audio o interfaz.
+- **`0.2.0`+ (MINOR)** — Nuevas funciones, escenas, efectos o mejoras visuales.
+- **`1.0.0` (MAJOR)** — Primera versión estable consolidada en hardware físico.
+- **`vX.Y.Z-beta1`** — Versiones preliminares marcadas automáticamente como *Pre-release*.
+
+Cada `push` a `main` recompila y actualiza automáticamente el emulador web en GitHub Pages
+(`.github/workflows/pages.yml`). Para publicar una nueva versión firmada del firmware y actualizar
+el instalador web automáticamente:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 ## Créditos y licencia

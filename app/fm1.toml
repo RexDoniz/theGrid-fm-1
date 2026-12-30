@@ -12,6 +12,7 @@ words = "words.tsv"
 include = ["dsp"]
 o2 = ["dsp/grid.c"]            # DSP engine compiled at -O2
 # metadata
+repo = "https://github.com/RexDoniz/theGrid-fm-1"
 tagline = "TRON: Legacy cinematic synth for the M-VAVE FM-1"
 licence = "MPL-2.0"
 credits = "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hugelton Instruments)."
