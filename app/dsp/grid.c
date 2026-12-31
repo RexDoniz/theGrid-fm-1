@@ -139,107 +139,107 @@ static const struct {
     uint8_t spark_prob;
     uint8_t theme;           /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares / NIN (Laser Red/Steel), 2 = TRON 1982 (8-Bit Blue/Yellow) */
 } SCENES[EN_NSCENES] = {
-    /* ============================ BANK 1: TRON: LEGACY (01-08) ============================ */
-    /* 01 THE GRID: Iconic majestic D minor CS-80 brass opening with deep pedal & slow rising tension */
+    /* =================== BANK 1: TRON (1982) / 8-BIT & WENDY CARLOS (01-08) =================== */
+    /* 01 FLYNN ARCADE: Bright 8-bit main theme, 25% pulse arp, bouncy NES triangle bass */
+    {"FLYNN ARCADE",
+     {68, 86, 48, 44,  72, 22, 46, 0,  2, 44, 82,  80, 42, 16, 48,  112,  2, 0, 1,  36, 48, 1, 36,  0, 1, 0},
+     {0, 5, 3, 4,  0, 2, 5, 4}, {0, 1, 0, 0,  0, 2, 1, 0}, 0, 0, 52, 2},
+    /* 02 LIGHT CYCLE 82: High-speed 138 BPM arcade chase, razor 12.5% pulse & 90-degree blips */
+    {"LIGHT CYCLE 82",
+     {80, 94, 36, 52,  64, 14, 34, 0,  5, 32, 92,  88, 68, 12, 66,  138,  4, 2, 1,  28, 42, 0, 24,  0, 1, 0},
+     {0, 1, 0, 6,  5, 1, 4, 0}, {3, 0, 3, 0,  3, 1, 0, 3}, 0, 0, 38, 2},
+    /* 03 SPACE PARANOID: Flynn's arcade cabinet, punchy square lead & laser spark hits */
+    {"SPACE PARANOID",
+     {74, 90, 40, 48,  68, 18, 40, 0,  4, 38, 88,  84, 58, 18, 60,  128,  9, 0, 1,  32, 52, 0, 30,  0, 1, 0},
+     {0, 6, 5, 4,  0, 3, 6, 4}, {0, 0, 3, 0,  0, 1, 2, 0}, 0, 0, 46, 2},
+    /* 04 MCP TOWER: Authoritarian Master Control Program drone, dark Wendy Carlos organ pulse */
+    {"MCP TOWER",
+     {36, 54, 66, 62,  88, 58, 78, 0,  1, 58, 52,  92, 64, 52, 38,   82,  0, 3, 1,  52, 46, 2, 42,  0, 1, 0},
+     {0, 0, 5, 4,  0, 6, 3, 4}, {3, 2, 3, 0,  3, 1, 2, 3}, 0, 1, 44, 2},
+    /* 05 RECOGNIZER 82: Colossal geometric machinery, heavy 8-bit square sub & ominous pulse */
+    {"RECOGNIZER 82",
+     {44, 74, 58, 56,  80, 42, 62, 0,  3, 46, 66,  94, 72, 36, 54,   92,  5, 0, 1,  44, 54, 2, 32,  0, 1, 0},
+     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 0, 3, 2,  3, 1, 0, 3}, 0, 1, 36, 2},
+    /* 06 SOLAR SAILER 82: Crystalline 1982 digital synth journey & high binary bit chimes */
+    {"SOLAR SAILER 82",
+     {54, 48, 82, 64,  86, 72, 86, 1,  0, 66, 68,  64, 22, 54, 24,   74,  3, 4, 1,  68, 60, 3, 78,  0, 1, 0},
+     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 3,  2, 1, 2, 1}, 1, 1, 92, 2},
+    /* 07 BIT YES NO: Staccato binary blips, short rhythmic gate & chirping arcade octaves */
+    {"BIT YES NO",
+     {70, 92, 44, 36,  58, 16, 38, 1,  3, 26, 94,  76, 36, 14, 52,  120,  7, 1, 1,  34, 58, 1, 64,  0, 1, 0},
+     {0, 3, 4, 0,  6, 3, 5, 0}, {0, 1, 2, 0,  1, 0, 2, 1}, 0, 0, 86, 2},
+    /* 08 ENCOM 1982: Retro-epic 1982 Moog organ climax crowned with cascading 8-bit arps */
+    {"ENCOM 1982",
+     {76, 78, 70, 60,  90, 48, 74, 0,  2, 50, 78,  80, 40, 26, 44,  106,  2, 4, 1,  62, 52, 1, 68,  0, 1, 0},
+     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 78, 2},
+
+    /* ========================== BANK 2: TRON: LEGACY (2010) (09-16) ========================== */
+    /* 09 THE GRID: Iconic majestic D minor CS-80 brass opening with deep pedal & slow rising tension */
     {"THE GRID",
      {56, 52, 70, 58,  84, 58, 76, 0,  4, 48, 60,  80, 46, 36, 40,  94,  2, 0, 1,  64, 48, 1, 44,  0, 1, 0},
      {0, 0, 5, 3,  0, 6, 5, 4}, {3, 1, 2, 1,  0, 1, 2, 3}, 0, 0, 42, 0},
-    /* 02 SOLAR SAILER: Tear-jerking introspective F#m strings, pedal bass, slow breathing swells, crystal sparks */
+    /* 10 SOLAR SAILER: Tear-jerking introspective F#m strings, pedal bass, slow breathing swells, crystal sparks */
     {"SOLAR SAILER",
      {44, 24, 90, 72,  88, 82, 92, 1,  0, 74, 40,  72, 20, 66, 22,  70,  6, 0, 1,  78, 60, 3, 82,  0, 1, 0},
      {0, 3, 5, 0,  2, 3, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 1, 1, 88, 0},
-    /* 03 SON OF FLYNN: Hypnotic Berlin-school 16th-note pulse, dotted-8th ping-pong, driving bass pump */
+    /* 11 SON OF FLYNN: Hypnotic Berlin-school 16th-note pulse, dotted-8th ping-pong, driving bass pump */
     {"SON OF FLYNN",
      {64, 86, 58, 50,  62, 36, 58, 0,  4, 42, 78,  78, 54, 20, 66, 118,  2, 1, 1,  56, 66, 1, 30,  0, 1, 0},
      {0, 6, 3, 5,  0, 2, 6, 4}, {0, 1, 2, 1,  3, 2, 1, 0}, 0, 0, 34, 0},
-    /* 04 LIGHT CYCLE: High-octane Derezzed chase in E Phrygian, razor resonance, fierce saturated bass */
+    /* 12 LIGHT CYCLE: High-octane Derezzed chase in E Phrygian, razor resonance, fierce saturated bass */
     {"LIGHT CYCLE",
      {76, 92, 46, 74,  68, 22, 44, 0,  5, 34, 88,  88, 80, 16, 78, 126,  4, 2, 1,  48, 46, 0, 18,  0, 1, 0},
      {0, 1, 0, 5,  6, 1, 4, 0}, {3, 0, 3, 2,  1, 0, 3, 3}, 0, 0, 15, 0},
-    /* 05 ENCOM: Crisp mainframe cybernetics, crystalline harmonic pings, wide Juno stereo field */
+    /* 13 ENCOM: Crisp mainframe cybernetics, crystalline harmonic pings, wide Juno stereo field */
     {"ENCOM",
      {60, 76, 68, 54,  68, 48, 68, 1,  2, 56, 72,  66, 34, 26, 46, 108,  9, 0, 1,  76, 60, 1, 56,  0, 1, 0},
      {0, 2, 5, 4,  0, 3, 6, 4}, {1, 2, 1, 0,  2, 1, 2, 3}, 0, 0, 64, 0},
-    /* 06 OUTLANDS: Vast dark brooding wasteland, deep ominous cello/brass swells, cavernous reverberation */
+    /* 14 OUTLANDS: Vast dark brooding wasteland, deep ominous cello/brass swells, cavernous reverberation */
     {"OUTLANDS",
      {34, 18, 88, 70,  88, 80, 90, 0,  3, 68, 34,  90, 58, 74, 26,  76,  0, 3, 1,  62, 54, 4, 52,  0, 1, 0},
      {0, 5, 0, 6,  3, 5, 4, 0}, {3, 1, 3, 2,  1, 2, 3, 3}, 1, 1, 58, 0},
-    /* 07 SEA OF SIM: Weightless meditative glass cathedral in Eb Lydian, maximum shimmer & floating sparks */
+    /* 15 SEA OF SIM: Weightless meditative glass cathedral in Eb Lydian, maximum shimmer & floating sparks */
     {"SEA OF SIM",
      {48, 30, 94, 78,  90, 88, 95, 1,  0, 78, 44,  54, 14, 72, 18,  64,  3, 4, 1,  84, 66, 4, 92,  0, 1, 0},
      {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 2,  3, 1, 2, 1}, 1, 1, 95, 0},
-    /* 08 FLYNN LIVES: Glorious emotional sunrise climax in G Lydian, soaring brass & sparkling arpeggios */
+    /* 16 FLYNN LIVES: Glorious emotional sunrise climax in G Lydian, soaring brass & sparkling arpeggios */
     {"FLYNN LIVES",
      {72, 66, 78, 70,  90, 58, 82, 0,  4, 54, 68,  78, 42, 30, 48, 102,  7, 4, 1,  72, 54, 1, 72,  0, 1, 0},
      {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 76, 0},
 
-    /* ===================== BANK 2: TRON: ARES / NINE INCH NAILS (09-16) ===================== */
-    /* 09 ARES PROTOCOL: Industrial C# Phrygian assault, fuzz sub-bass, metallic square pulse */
+    /* =================== BANK 3: TRON: ARES (2025) / NINE INCH NAILS (17-24) =================== */
+    /* 17 ARES PROTOCOL: Industrial C# Phrygian assault, fuzz sub-bass, metallic square pulse */
     {"ARES PROTOCOL",
      {66, 84, 54, 62,  76, 26, 52, 0,  4, 38, 86,  90, 86, 22, 72,  122,  1, 2, 1,  50, 52, 1, 34,  0, 1, 0},
      {0, 1, 0, 5,  0, 1, 4, 1}, {3, 0, 3, 2,  3, 0, 1, 0}, 0, 0, 32, 1},
-    /* 10 DILLINGER: Brooding Reznor/Ross F minor dread, crushing sub-pedal, suffocating filter sweep */
+    /* 18 DILLINGER: Brooding Reznor/Ross F minor dread, crushing sub-pedal, suffocating filter sweep */
     {"DILLINGER",
      {38, 42, 72, 68,  86, 62, 78, 0,  1, 56, 48,  92, 72, 58, 42,   86,  5, 0, 1,  62, 56, 2, 46,  0, 1, 0},
      {0, 0, 5, 4,  0, 6, 3, 4}, {3, 1, 2, 3,  3, 2, 1, 3}, 0, 1, 48, 1},
-    /* 11 RED GRID: Relentless 132 BPM laser chase in D Phrygian, razor DEREZZ & brutal diode drive */
+    /* 19 RED GRID: Relentless 132 BPM laser chase in D Phrygian, razor DEREZZ & brutal diode drive */
     {"RED GRID",
      {78, 94, 42, 70,  70, 18, 40, 0,  5, 32, 92,  90, 94, 14, 82,  132,  2, 2, 1,  44, 48, 0, 22,  0, 1, 0},
      {0, 1, 6, 1,  0, 5, 4, 1}, {3, 0, 3, 0,  3, 2, 0, 3}, 0, 0, 24, 1},
-    /* 12 GHOST IN CODE: Melancholic industrial elegy (A Warm Place / Hurt) in A HarmMin, iron chimes */
+    /* 20 GHOST IN CODE: Melancholic industrial elegy (A Warm Place / Hurt) in A HarmMin, iron chimes */
     {"GHOST IN CODE",
      {42, 22, 92, 76,  88, 84, 94, 1,  0, 74, 38,  70, 36, 70, 24,   68,  9, 3, 1,  78, 62, 3, 78,  0, 1, 0},
      {0, 5, 3, 4,  0, 6, 5, 4}, {1, 2, 1, 3,  2, 1, 2, 3}, 1, 1, 90, 1},
-    /* 13 ZERO DAY: Cold mechanical mainframe intrusion in E Phrygian, hypnotic octave machine pulse */
+    /* 21 ZERO DAY: Cold mechanical mainframe intrusion in E Phrygian, hypnotic octave machine pulse */
     {"ZERO DAY",
      {58, 84, 58, 56,  72, 32, 56, 0,  3, 40, 82,  86, 78, 24, 64,  114,  4, 2, 1,  54, 64, 1, 38,  0, 1, 0},
      {0, 1, 0, 6,  5, 1, 4, 0}, {0, 3, 1, 2,  3, 0, 2, 3}, 0, 1, 42, 1},
-    /* 14 BLACK ICE: Vast abyssal G minor drone, wide detuned industrial strings & dark cavernous tank */
+    /* 22 BLACK ICE: Vast abyssal G minor drone, wide detuned industrial strings & dark cavernous tank */
     {"BLACK ICE",
      {40, 26, 90, 86,  90, 88, 94, 1,  2, 70, 42,  82, 48, 78, 28,   74,  7, 0, 1,  84, 64, 4, 82,  0, 1, 0},
      {0, 3, 5, 2,  0, 6, 4, 0}, {2, 1, 3, 2,  1, 2, 3, 1}, 1, 1, 86, 1},
-    /* 15 MACHINE GOD: Monolithic B Phrygian wall-of-sound, maximum overdrive & huge crimson cathedral */
+    /* 23 MACHINE GOD: Monolithic B Phrygian wall-of-sound, maximum overdrive & huge crimson cathedral */
     {"MACHINE GOD",
      {68, 88, 76, 74,  88, 38, 70, 0,  4, 44, 84,  94, 92, 26, 74,  126, 11, 2, 1,  60, 56, 1, 62,  0, 1, 0},
      {0, 1, 5, 4,  0, 6, 1, 4}, {3, 0, 2, 3,  3, 1, 0, 3}, 0, 0, 50, 1},
-    /* 16 RED SUNRISE: Cathartic apocalyptic finale in C HarmMin, soaring saturated brass & iron shimmer */
+    /* 24 RED SUNRISE: Cathartic apocalyptic finale in C HarmMin, soaring saturated brass & iron shimmer */
     {"RED SUNRISE",
      {72, 68, 86, 76,  92, 60, 88, 0,  2, 54, 72,  82, 64, 34, 52,   98,  0, 3, 1,  78, 58, 1, 84,  0, 1, 0},
      {0, 5, 3, 6,  0, 5, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 0, 0, 78, 1},
-
-    /* =================== BANK 3: TRON (1982) / 8-BIT & WENDY CARLOS (17-24) =================== */
-    /* 17 FLYNN ARCADE: Bright 8-bit main theme, 25% pulse arp, bouncy NES triangle bass */
-    {"FLYNN ARCADE",
-     {68, 86, 48, 44,  72, 22, 46, 0,  2, 44, 82,  80, 42, 16, 48,  112,  2, 0, 1,  36, 48, 1, 36,  0, 1, 0},
-     {0, 5, 3, 4,  0, 2, 5, 4}, {0, 1, 0, 0,  0, 2, 1, 0}, 0, 0, 52, 2},
-    /* 18 LIGHT CYCLE 82: High-speed 138 BPM arcade chase, razor 12.5% pulse & 90-degree blips */
-    {"LIGHT CYCLE 82",
-     {80, 94, 36, 52,  64, 14, 34, 0,  5, 32, 92,  88, 68, 12, 66,  138,  4, 2, 1,  28, 42, 0, 24,  0, 1, 0},
-     {0, 1, 0, 6,  5, 1, 4, 0}, {3, 0, 3, 0,  3, 1, 0, 3}, 0, 0, 38, 2},
-    /* 19 SPACE PARANOID: Flynn's arcade cabinet, punchy square lead & laser spark hits */
-    {"SPACE PARANOID",
-     {74, 90, 40, 48,  68, 18, 40, 0,  4, 38, 88,  84, 58, 18, 60,  128,  9, 0, 1,  32, 52, 0, 30,  0, 1, 0},
-     {0, 6, 5, 4,  0, 3, 6, 4}, {0, 0, 3, 0,  0, 1, 2, 0}, 0, 0, 46, 2},
-    /* 20 MCP TOWER: Authoritarian Master Control Program drone, dark Wendy Carlos organ pulse */
-    {"MCP TOWER",
-     {36, 54, 66, 62,  88, 58, 78, 0,  1, 58, 52,  92, 64, 52, 38,   82,  0, 3, 1,  52, 46, 2, 42,  0, 1, 0},
-     {0, 0, 5, 4,  0, 6, 3, 4}, {3, 2, 3, 0,  3, 1, 2, 3}, 0, 1, 44, 2},
-    /* 21 RECOGNIZER 82: Colossal geometric machinery, heavy 8-bit square sub & ominous pulse */
-    {"RECOGNIZER 82",
-     {44, 74, 58, 56,  80, 42, 62, 0,  3, 46, 66,  94, 72, 36, 54,   92,  5, 0, 1,  44, 54, 2, 32,  0, 1, 0},
-     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 0, 3, 2,  3, 1, 0, 3}, 0, 1, 36, 2},
-    /* 22 SOLAR SAILER 82: Crystalline 1982 digital synth journey & high binary bit chimes */
-    {"SOLAR SAILER 82",
-     {54, 48, 82, 64,  86, 72, 86, 1,  0, 66, 68,  64, 22, 54, 24,   74,  3, 4, 1,  68, 60, 3, 78,  0, 1, 0},
-     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 3,  2, 1, 2, 1}, 1, 1, 92, 2},
-    /* 23 BIT YES NO: Staccato binary blips, short rhythmic gate & chirping arcade octaves */
-    {"BIT YES NO",
-     {70, 92, 44, 36,  58, 16, 38, 1,  3, 26, 94,  76, 36, 14, 52,  120,  7, 1, 1,  34, 58, 1, 64,  0, 1, 0},
-     {0, 3, 4, 0,  6, 3, 5, 0}, {0, 1, 2, 0,  1, 0, 2, 1}, 0, 0, 86, 2},
-    /* 24 ENCOM 1982: Retro-epic 1982 Moog organ climax crowned with cascading 8-bit arps */
-    {"ENCOM 1982",
-     {76, 78, 70, 60,  90, 48, 74, 0,  2, 50, 78,  80, 40, 26, 44,  106,  2, 4, 1,  62, 52, 1, 68,  0, 1, 0},
-     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 78, 2},
 };
 
 const char *en_scene_name(int i) { return SCENES[(unsigned)i < EN_NSCENES ? i : 0].name; }

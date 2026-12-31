@@ -317,7 +317,7 @@ void GridUI::handleSceneClick(int scene)
     fValues[P_NPARAMS + K_EXTRA_FREEZE] = 0.0f;
     fBank = scene / 8;
     setParamFromUI(P_NPARAMS + K_EXTRA_SCENE, scene);
-    fViz.triggerBurst(kArenaW * 0.5f, LightCyclesViz::kHorizY + 46.0f, scene >= 8);
+    fViz.triggerBurst(kArenaW * 0.5f, LightCyclesViz::kHorizY + 46.0f, en_scene_theme(scene) != 0);
 }
 
 void GridUI::parameterChanged(uint32_t index, float value)
@@ -415,7 +415,7 @@ void GridUI::uiIdle()
         fValues[P_NPARAMS + K_EXTRA_FREEZE] = static_cast<float>(fTel.freezeParam);
         fBank = clampi(static_cast<int>(fTel.activeScene) / 8, 0, 2);
         if (sceneOrStateChanged)
-            fViz.triggerButtonAction(fTel.freezeParam != 0 || fTel.activeScene >= 8, true);
+            fViz.triggerButtonAction(fTel.freezeParam != 0 || en_scene_theme(fTel.activeScene) != 0, true);
         else if (fxChangedIdx >= 0) {
             int lo, hi, def;
             getParamRange(static_cast<uint32_t>(fxChangedIdx), lo, hi, def);
@@ -514,12 +514,13 @@ void GridUI::drawTopBar()
         fillColor(sel ? bhot : pDim);
         text(bx + 26.0f, by + bh * 0.5f + 0.5f, lbl);
     };
-    drawBankBtn(188.0f, 12.0f, 14.0f, "LEGACY", fBank == 0, kColCyan,     kColCyanHot);
-    drawBankBtn(188.0f, 29.0f, 14.0f, "ARES",   fBank == 1, kColAresRed,  kColAresHot);
-    drawBankBtn(188.0f, 46.0f, 14.0f, "'82",    fBank == 2, kCol82Yellow, kCol82YelHot);
+    drawBankBtn(188.0f, 12.0f, 14.0f, "1982",   fBank == 0, kCol82Yellow, kCol82YelHot);
+    drawBankBtn(188.0f, 29.0f, 14.0f, "LEGACY", fBank == 1, kColCyan,     kColCyanHot);
+    drawBankBtn(188.0f, 46.0f, 14.0f, "ARES",   fBank == 2, kColAresRed,  kColAresHot);
 
     /* 8 Scene selector buttons for the active bank (x = 246..594) */
-    const UiPalette bankPal = getPalette(fBank);
+    const int bankTheme = en_scene_theme(fBank * 8);
+    const UiPalette bankPal = getPalette(bankTheme);
     for (int i = 0; i < 8; ++i) {
         const int sc = fBank * 8 + i;
         const float bx = 246.0f + static_cast<float>(i % 4) * 88.0f;
@@ -527,12 +528,12 @@ void GridUI::drawTopBar()
         const bool sel = (sc == curScene);
         const Color sCol = bankPal.pri;
         const Color sHot = bankPal.hot;
-        const Color sFill = (fBank == 1) ? Color(102, 8, 22, 0.94f)
-                          : (fBank == 2) ? Color(12, 54, 126, 0.94f)
-                                         : Color(0, 68, 96, 0.92f);
-        const Color uFill = (fBank == 1) ? Color(16, 4, 8, 0.9f)
-                          : (fBank == 2) ? Color(5, 12, 30, 0.9f)
-                                         : Color(2, 12, 22, 0.9f);
+        const Color sFill = (bankTheme == 1) ? Color(102, 8, 22, 0.94f)
+                          : (bankTheme == 2) ? Color(12, 54, 126, 0.94f)
+                                             : Color(0, 68, 96, 0.92f);
+        const Color uFill = (bankTheme == 1) ? Color(16, 4, 8, 0.9f)
+                          : (bankTheme == 2) ? Color(5, 12, 30, 0.9f)
+                                             : Color(2, 12, 22, 0.9f);
         drawChamferBox(bx, by, 84.0f, 20.0f, 4.0f,
                        sel ? (frz ? Color(90, 32, 0, 0.92f) : sFill) : uFill,
                        sel ? (frz ? kColClu : sCol) : pGrid, sel ? 1.5f : 1.0f);
@@ -1610,7 +1611,7 @@ bool GridUI::onMouse(const MouseEvent& ev)
     if (ev.button != 1)
         return false;
 
-    /* 3-Era Bank switch buttons: LEGACY / ARES / '82 */
+    /* 3-Era chronological bank switch buttons: 1982 / LEGACY / ARES */
     if (lx >= 188.0f && lx <= 240.0f) {
         int pickBank = -1;
         if (ly >= 12.0f && ly <= 26.0f) pickBank = 0;

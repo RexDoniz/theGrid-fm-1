@@ -10,14 +10,14 @@
 #ifdef APP_VERSION
 #define EN_VERSION APP_VERSION
 #else
-#define EN_VERSION "0.7.0"
+#define EN_VERSION "0.7.1"
 #endif
 
 /* Safe flash store map (identical safe sectors to fm1-amb) */
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x44495247u           /* "GRID" */
-#define PROJ_FORMAT 3u
+#define PROJ_FORMAT 4u
 #define NSCENES EN_NSCENES
 
 typedef struct {

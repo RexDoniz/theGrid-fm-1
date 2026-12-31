@@ -98,10 +98,10 @@ int main(void)
     }
 
     /* 5. Built-in speaker protection caps max output significantly below headphone max */
-    en_scene(3, par, &pool); /* 04 LIGHT CYCLE: highest energy scene */
+    en_scene(11, par, &pool); /* 12 LIGHT CYCLE: highest energy Legacy scene */
     for (int p = 0; p < P_NPARAMS; p++) en_set(p, par[p]);
     en_pool(pool);
-    en_scene_load(3);
+    en_scene_load(11);
     en_play(1);
     en_speaker_mode(1);
     if (!render_check(50, 4096, &peak)) /* allow smooth slew into speaker mode */
@@ -140,10 +140,10 @@ int main(void)
     en_panic();
 
     /* 7. Long-run stability: maxed Reverb + Shimmer + Delay + Freeze must never DC-lock or silence output */
-    en_scene(6, par, &pool); /* 07 SEA OF SIM (highest reverb/shimmer) */
+    en_scene(14, par, &pool); /* 15 SEA OF SIM (highest reverb/shimmer) */
     for (int p = 0; p < P_NPARAMS; p++) en_set(p, par[p]);
     en_pool(pool);
-    en_scene_load(6);
+    en_scene_load(14);
     en_set(P_REVERB, 100);
     en_set(P_SHIMMER, 100);
     en_set(P_DELAY, 100);
@@ -162,11 +162,11 @@ int main(void)
                 }
             }
         }
-        /* Switch back to Scene 01 and verify clean AC audio (no DC lockup) */
-        en_scene(0, par, &pool);
+        /* Switch back to 09 THE GRID and verify clean AC audio (no DC lockup) */
+        en_scene(8, par, &pool);
         for (int p = 0; p < P_NPARAMS; p++) en_set(p, par[p]);
         en_pool(pool);
-        en_scene_load(0);
+        en_scene_load(8);
         en_play(1);
         float sum = 0.0f, lo = 2.0f, hi = -2.0f;
         for (int b = 0; b < 200; b++) {
@@ -236,10 +236,10 @@ int main(void)
         int16_t sc_par[P_NPARAMS];
         uint16_t sc_pool = 0;
         const int notes_in[4] = {38, 50, 62, 74};
-        en_scene(0, sc_par, &sc_pool); /* 01 THE GRID: D Minor */
+        en_scene(8, sc_par, &sc_pool); /* 09 THE GRID: D Minor */
         for (int p = 0; p < P_NPARAMS; p++) en_set(p, sc_par[p]);
         en_pool(sc_pool);
-        en_scene_load(0);
+        en_scene_load(8);
         en_set(P_CHORDMODE, 1);
         uint32_t prev_k = en_key_cnt;
         for (int i = 0; i < 4; i++) {
@@ -262,10 +262,10 @@ int main(void)
         printf("smart chord octaves  38->50->62->74 OK\n");
     }
 
-    /* 10. TRON Trilogy banks (01-08 Legacy, 09-16 Ares, 17-24 TRON 1982) theme parity & stress */
+    /* 10. TRON Trilogy chronological banks (01-08 '82, 09-16 Legacy, 17-24 Ares) theme parity & stress */
     {
         for (int sc = 0; sc < EN_NSCENES; sc++) {
-            int want = (sc < 8) ? 0 : (sc < 16 ? 1 : 2);
+            int want = (sc < 8) ? 2 : (sc < 16 ? 0 : 1);
             if (en_scene_theme(sc) != want) {
                 fprintf(stderr, "FAIL: en_scene_theme(%d) expected %d got %d\n", sc, want, en_scene_theme(sc));
                 return 1;
@@ -273,7 +273,7 @@ int main(void)
         }
         int16_t ap[P_NPARAMS];
         uint16_t apool = 0;
-        const int stress_sc[5] = {10, 11, 17, 19, 21}; /* RED GRID, GHOST IN CODE, LIGHT CYCLE 82, MCP TOWER, SOLAR SAILER 82 */
+        const int stress_sc[5] = {1, 3, 5, 18, 19}; /* LIGHT CYCLE 82, MCP TOWER, SOLAR SAILER 82, RED GRID, GHOST IN CODE */
         for (int si = 0; si < 5; si++) {
             int sc = stress_sc[si];
             en_scene(sc, ap, &apool);

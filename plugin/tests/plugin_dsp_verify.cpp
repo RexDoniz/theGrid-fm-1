@@ -109,10 +109,10 @@ int main()
         rs.reset(48000.0);
         int16_t par[P_NPARAMS];
         uint16_t pool = 0;
-        en_scene(6, par, &pool);
+        en_scene(14, par, &pool); /* 15 SEA OF SIM */
         for (int p = 0; p < P_NPARAMS; ++p) en_set(p, par[p]);
         en_pool(pool);
-        en_scene_load(6);
+        en_scene_load(14);
         en_set(P_REVERB, 100);
         en_set(P_SHIMMER, 100);
         en_set(P_DELAY, 100);
@@ -129,10 +129,10 @@ int main()
                 }
             }
         }
-        en_scene(0, par, &pool);
+        en_scene(8, par, &pool); /* 09 THE GRID */
         for (int p = 0; p < P_NPARAMS; ++p) en_set(p, par[p]);
         en_pool(pool);
-        en_scene_load(0);
+        en_scene_load(8);
         en_play(1);
         float sum = 0.0f, lo = 2.0f, hi = -2.0f;
         for (int b = 0; b < 200; ++b) {
@@ -205,15 +205,15 @@ int main()
         std::printf("ok  Smart Chord true octaves (38->50->62->74)\n");
     }
 
-    /* 7. Three-era TRON trilogy bank verification (01-08 Legacy, 09-16 Ares, 17-24 TRON 1982) */
+    /* 7. Three-era TRON trilogy chronological bank verification (01-08 '82, 09-16 Legacy, 17-24 Ares) */
     for (int sc = 0; sc < EN_NSCENES; ++sc) {
-        const int want = (sc < 8) ? 0 : (sc < 16 ? 1 : 2);
+        const int want = (sc < 8) ? 2 : (sc < 16 ? 0 : 1);
         if (en_scene_theme(sc) != want) {
             std::fprintf(stderr, "FAIL: en_scene_theme(%d) expected %d got %d\n", sc, want, en_scene_theme(sc));
             return 1;
         }
     }
-    std::printf("ok  3 scene banks (%d scenes: Legacy 01-08, Ares 09-16, TRON '82 17-24)\n", EN_NSCENES);
+    std::printf("ok  3 scene banks (%d scenes: TRON '82 01-08, Legacy 09-16, Ares 17-24)\n", EN_NSCENES);
 
     GridBridge::MidiPacket pkt;
     while (GridBridge::popMidiOut(pkt)) {}
