@@ -18,7 +18,7 @@
 
 #define EN_SR 44100.0f
 #define EN_NPAD 4
-#define EN_NSCENES 16
+#define EN_NSCENES 24
 #define EN_NSCALES 6
 #define EN_NARPPAT 6
 #define EN_NDTIMES 5
@@ -105,7 +105,7 @@ enum {
     EN_CC_FREEZE = 103, /* >=64 freeze on, <64 off */
     EN_CC_NEXT   = 104, /* >=64 trigger next chord */
     EN_CC_VIEW   = 105, /* 0..6 UI page mirror (FM-1 <-> Web Emulator) */
-    EN_CC_SCENE  = 106  /* 0..7 scene change fallback for VST3 hosts */
+    EN_CC_SCENE  = 106  /* 0..23 scene change fallback for VST3 hosts */
 };
 int en_param_cc(int param);
 int en_cc_to_param(int cc);
@@ -114,7 +114,7 @@ int en_param_from_cc(int param, int cc_val);
 
 /* Scene recipes */
 const char *en_scene_name(int i);
-int en_scene_theme(int i); /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares (Laser Red/Steel) */
+int en_scene_theme(int i); /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares (Laser Red/Steel), 2 = TRON 1982 (8-Bit Blue/Yellow) */
 void en_scene(int i, int16_t *par, uint16_t *pool);
 
 /* Pure helpers */

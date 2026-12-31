@@ -49,6 +49,11 @@ public:
     float shockWave  = 0.0f;
     bool  shockAmber = false;
     float turbo      = 0.0f;
+    int   fxParam    = -1;
+    float fxNorm     = 0.5f;
+    float fxTtl      = 0.0f;
+    float fxPhase    = 0.0f;
+    int   fxDir      = 1;
 
     LightCyclesViz() noexcept { reset(); }
 
@@ -88,6 +93,17 @@ public:
         shockAmber = amber;
         turbo      = 0.85f;
         turnDir(bike[1], dir >= 0 ? 1 : -1);
+    }
+
+    void triggerKnobFx(int paramIdx, float normVal, int dir, bool amber = false) noexcept
+    {
+        triggerKnobAction(dir, amber);
+        if (paramIdx >= 0 && paramIdx <= 3) {
+            fxParam = paramIdx;
+            fxNorm  = clampf(normVal, 0.0f, 1.0f);
+            fxTtl   = 48.0f;
+            fxDir   = (dir >= 0) ? 1 : -1;
+        }
     }
 
     void triggerButtonAction(bool amber, bool bothTurn) noexcept
@@ -177,6 +193,8 @@ public:
         if (knobRipple > 0.0f) knobRipple = (knobRipple > 0.055f) ? (knobRipple - 0.055f) : 0.0f;
         if (shockWave > 0.0f) shockWave = (shockWave > 0.048f) ? (shockWave - 0.048f) : 0.0f;
         if (turbo > 0.0f) turbo = (turbo > 0.042f) ? (turbo - 0.042f) : 0.0f;
+        if (fxTtl > 0.0f) fxTtl = (fxTtl > 1.0f) ? (fxTtl - 1.0f) : 0.0f;
+        fxPhase += 0.055f + fxNorm * 0.09f;
 
         for (int i = 0; i < kNShards; ++i) {
             if (shard[i].ttl > 0.0f) {

@@ -23,7 +23,7 @@ La pantalla de 240×240 incluye encendido estilo televisor CRT de los 80 (con an
 
 ## Escenas
 
-Dieciséis escenas organizadas en dos bancos temáticos (`01–08 TRON: Legacy` en cian/ámbar y `09–16 TRON: Ares` industrial estilo Nine Inch Nails en rojo láser/acero), con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y guardado independiente en flash:
+Veinticuatro escenas organizadas en tres bancos temáticos (`01–08 TRON: Legacy` en cian/ámbar, `09–16 TRON: Ares` industrial estilo Nine Inch Nails en rojo láser/acero y `17–24 TRON '82` 8-bit/Wendy Carlos en azul eléctrico/amarillo), con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y guardado independiente en flash:
 
 | # | Banco | Escena | Tonalidad | BPM |
 |---|---|---|---|---|
@@ -43,6 +43,14 @@ Dieciséis escenas organizadas en dos bancos temáticos (`01–08 TRON: Legacy` 
 | 14 | `ARES` | **BLACK ICE** | G Minor | 74 |
 | 15 | `ARES` | **MACHINE GOD** | B Phrygian | 126 |
 | 16 | `ARES` | **RED SUNRISE** | C HarmMin | 98 |
+| 17 | `1982` | **FLYNN ARCADE** | D Minor | 112 |
+| 18 | `1982` | **LIGHT CYCLE 82** | E Phrygian | 138 |
+| 19 | `1982` | **SPACE PARANOID** | A Minor | 128 |
+| 20 | `1982` | **MCP TOWER** | C HarmMin | 82 |
+| 21 | `1982` | **RECOGNIZER 82** | F Minor | 92 |
+| 22 | `1982` | **SOLAR SAILER 82** | Eb Lydian | 74 |
+| 23 | `1982` | **BIT YES NO** | G Dorian | 120 |
+| 24 | `1982` | **ENCOM 1982** | D Lydian | 106 |
 
 ## Controles
 
@@ -51,9 +59,9 @@ Dieciséis escenas organizadas en dos bancos temáticos (`01–08 TRON: Legacy` 
 | **27 teclas** | Teclado en vivo en modo `POLY` o `SMART CHORD` |
 | **OCT− / OCT+** | Octava del teclado (`-2` a `+2`) |
 | **PLAY · REC · EDIT** | Iniciar/pausar pulso · **FREEZE** infinito · siguiente acorde |
-| **SEL · PRESETS · ALGORITHM** | Alternar `POLY`/`CHORD` · elegir escena (01–08) · patrón de arpegio (en `SEQ`: escala) |
+| **SEL · PRESETS · ALGORITHM** | Alternar `POLY`/`CHORD` · elegir escena (01–24 en 3 bancos) · patrón de arpegio (en `SEQ`: escala) |
 | **SELECT** | Cambiar de página (manteniendo **HOME**: BPM `55–150`) |
-| **SAVE** | Guardar las 8 escenas en flash (mantener **1.5 s**: restablecer escena actual) |
+| **SAVE** | Guardar las 24 escenas en flash (mantener **1.5 s**: restablecer escena actual) |
 | **MIDI In / Out (USB / Web)** | Teclas (Canal 1), arpegiador (Canal 16), reloj MIDI, `Program Change` (escenas), `CC 64` (Sustain), **25 parámetros `P_*` por MIDI CC** (`GLO → MIDI = ON`), `PLAY` (`CC 102`), `FREEZE` (`CC 103`), `NEXT` (`CC 104`) y página (`CC 105`) |
 
 | Botón | Página | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |

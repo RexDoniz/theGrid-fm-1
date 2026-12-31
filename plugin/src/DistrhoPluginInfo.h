@@ -30,9 +30,9 @@
 
 /* Plugin version (keep aligned with EN_VERSION / release tags) */
 #define GRID_PLUGIN_VER_MAJOR 0
-#define GRID_PLUGIN_VER_MINOR 6
+#define GRID_PLUGIN_VER_MINOR 7
 #define GRID_PLUGIN_VER_PATCH 0
-#define GRID_PLUGIN_VER_STR   "0.6.0"
+#define GRID_PLUGIN_VER_STR   "0.7.0"
 
 /* Plugin parameter layout: 0..P_NPARAMS-1 come dynamically from app/dsp/grid.h */
 enum GridExtraParams {

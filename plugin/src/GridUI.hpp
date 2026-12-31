@@ -43,6 +43,17 @@ private:
         }
     };
 
+    struct UiPalette {
+        Color skyTop, skyHor;
+        Color panel, panelHi;
+        Color grid, gridHi;
+        Color pri, hot, halo, bloom;
+        Color sec, secHot, secHalo, secBloom;
+        Color dim, mcp;
+    };
+
+    UiPalette getPalette(int theme) const noexcept;
+    void drawArenaKnobFx(int theme, bool frz, const UiPalette& pal);
     void initLayout();
     void ensureResources();
     void getViewportTransform(float& scale, float& ox, float& oy) const noexcept;
@@ -51,8 +62,8 @@ private:
     void drawTopBar();
     void drawArena();
     void drawControlDeck();
-    void drawKnobControl(const Control& ctl, bool hot, Color accent, Color accentHot);
-    void drawSelectorControl(const Control& ctl, bool hot, Color accent, Color accentHot);
+    void drawKnobControl(const Control& ctl, bool hot, Color accent, Color accentHot, int fm1Slot);
+    void drawSelectorControl(const Control& ctl, bool hot, Color accent, Color accentHot, int fm1Slot);
     void drawKeyboard();
     void drawOwnershipBanner();
     void handleSceneClick(int scene);
@@ -82,7 +93,7 @@ private:
     int      fLastClickCtrl = -1;
     uint32_t fLastParamRev  = 0u;
     bool     fMidiRequested = false;
-    int      fBank          = 0; /* 0 = LEGACY (01-08), 1 = ARES (09-16) */
+    int      fBank          = 0; /* 0 = LEGACY (01-08), 1 = ARES (09-16), 2 = TRON '82 (17-24) */
     int      fPrevPar[P_NPARAMS]{};
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GridUI)

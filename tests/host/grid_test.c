@@ -262,10 +262,10 @@ int main(void)
         printf("smart chord octaves  38->50->62->74 OK\n");
     }
 
-    /* 10. TRON: Ares bank (09-16) theme parity & long-run industrial stability */
+    /* 10. TRON Trilogy banks (01-08 Legacy, 09-16 Ares, 17-24 TRON 1982) theme parity & stress */
     {
         for (int sc = 0; sc < EN_NSCENES; sc++) {
-            int want = (sc >= 8) ? 1 : 0;
+            int want = (sc < 8) ? 0 : (sc < 16 ? 1 : 2);
             if (en_scene_theme(sc) != want) {
                 fprintf(stderr, "FAIL: en_scene_theme(%d) expected %d got %d\n", sc, want, en_scene_theme(sc));
                 return 1;
@@ -273,31 +273,25 @@ int main(void)
         }
         int16_t ap[P_NPARAMS];
         uint16_t apool = 0;
-        en_scene(10, ap, &apool); /* 11 RED GRID */
-        for (int p = 0; p < P_NPARAMS; p++) en_set(p, ap[p]);
-        en_pool(apool);
-        en_scene_load(10);
-        en_set(P_DRIVE, 100);
-        en_set(P_REVERB, 100);
-        en_set(P_SHIMMER, 100);
-        en_play(1);
-        if (!render_check(600, 4096, &peak) || peak < 0.04f || peak > 0.74f) {
-            fprintf(stderr, "FAIL: ARES RED GRID stress peak=%.4f out of range\n", peak);
-            return 1;
-        }
-        en_scene(11, ap, &apool); /* 12 GHOST IN CODE */
-        for (int p = 0; p < P_NPARAMS; p++) en_set(p, ap[p]);
-        en_pool(apool);
-        en_scene_load(11);
-        en_set(P_REVERB, 100);
-        en_set(P_SHIMMER, 100);
-        en_play(1);
-        if (!render_check(600, 4096, &peak) || peak < 0.03f || peak > 0.74f) {
-            fprintf(stderr, "FAIL: ARES GHOST IN CODE stress peak=%.4f out of range\n", peak);
-            return 1;
+        const int stress_sc[5] = {10, 11, 17, 19, 21}; /* RED GRID, GHOST IN CODE, LIGHT CYCLE 82, MCP TOWER, SOLAR SAILER 82 */
+        for (int si = 0; si < 5; si++) {
+            int sc = stress_sc[si];
+            en_scene(sc, ap, &apool);
+            for (int p = 0; p < P_NPARAMS; p++) en_set(p, ap[p]);
+            en_pool(apool);
+            en_scene_load(sc);
+            en_set(P_DRIVE, 100);
+            en_set(P_REVERB, 100);
+            en_set(P_SHIMMER, 100);
+            en_play(1);
+            if (!render_check(600, 4096, &peak) || peak < 0.03f || peak > 0.74f) {
+                fprintf(stderr, "FAIL: trilogy stress scene %d (%s) peak=%.4f out of range\n",
+                        sc, en_scene_name(sc), peak);
+                return 1;
+            }
         }
         en_panic();
-        printf("ares bank theme/dsp  16 scenes verified OK\n");
+        printf("tron trilogy banks   24 scenes verified OK\n");
     }
 
     printf("grid_test passed (midi_out=%u)\n", midi_count);

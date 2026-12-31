@@ -84,6 +84,63 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
 #define K_STEEL_HOT     RGB(248, 250, 255) /* white-hot steel tip */
 #define K_ARES_DIM      RGB(156, 86, 98)   /* muted Ares label */
 
+/* ------------------------------------------- TRON (1982) CRT Palette --- */
+#define K_82_SKY_TOP    RGB(0, 2, 16)      /* deep CRT blue-black */
+#define K_82_SKY_MID    RGB(2, 12, 42)     /* classic vector sky */
+#define K_82_SKY_HOR    RGB(10, 34, 88)    /* electric blue horizon */
+#define K_82_PANEL      RGB(4, 12, 34)     /* retro dark navy panel */
+#define K_82_PANEL_HI   RGB(10, 28, 66)    /* highlighted 1982 panel */
+#define K_82_GRID_DIM   RGB(6, 20, 56)     /* distant CRT grid */
+#define K_82_GRID       RGB(18, 64, 152)   /* electric circuit grid */
+#define K_82_GRID_HI    RGB(46, 138, 255)  /* beat-lit 1982 grid */
+#define K_82_BLOOM      RGB(10, 42, 92)    /* wide outer electric blue bloom */
+#define K_82_HALO       RGB(26, 98, 205)   /* mid halo for Blue Light Cycle */
+#define K_82_BLUE       RGB(40, 152, 255)  /* #2898FF TRON 1982 electric blue */
+#define K_82_HOT        RGB(210, 240, 255) /* white-hot blue core */
+#define K_82_YEL_BLOOM  RGB(62, 48, 0)     /* yellow cycle outer bloom */
+#define K_82_YEL_HALO   RGB(164, 128, 0)   /* yellow cycle mid halo */
+#define K_82_YELLOW     RGB(255, 216, 0)   /* #FFD800 TRON 1982 yellow cycle */
+#define K_82_YEL_HOT    RGB(255, 248, 196) /* white-hot yellow tip */
+#define K_82_MCP        RGB(255, 61, 26)   /* #FF3D1A MCP orange-red accent */
+#define K_82_DIM        RGB(104, 152, 224) /* muted 1982 label */
+
+typedef struct {
+    uint16_t sky_t, sky_m, sky_h;
+    uint16_t pnl, pnl_hi;
+    uint16_t gdim, grid, ghi;
+    uint16_t bloom, halo, pri, hot;
+    uint16_t sblm, shlo, sec, shot;
+    uint16_t dim, mcp;
+} theme_pal_t;
+
+static theme_pal_t get_pal(int th)
+{
+    theme_pal_t p;
+    if (th == 1) {
+        p.sky_t = K_ARES_SKY_TOP;  p.sky_m = K_ARES_SKY_MID;  p.sky_h = K_ARES_SKY_HOR;
+        p.pnl   = K_ARES_PANEL;    p.pnl_hi = K_ARES_PANEL_HI;
+        p.gdim  = K_ARES_GRID_DIM; p.grid  = K_ARES_GRID;     p.ghi   = K_ARES_GRID_HI;
+        p.bloom = K_ARES_BLOOM;    p.halo  = K_ARES_HALO;     p.pri   = K_ARES_RED;    p.hot  = K_ARES_HOT;
+        p.sblm  = K_STEEL_BLOOM;   p.shlo  = K_STEEL_HALO;    p.sec   = K_STEEL;       p.shot = K_STEEL_HOT;
+        p.dim   = K_ARES_DIM;      p.mcp   = K_ARES_RED;
+    } else if (th == 2) {
+        p.sky_t = K_82_SKY_TOP;    p.sky_m = K_82_SKY_MID;    p.sky_h = K_82_SKY_HOR;
+        p.pnl   = K_82_PANEL;      p.pnl_hi = K_82_PANEL_HI;
+        p.gdim  = K_82_GRID_DIM;   p.grid  = K_82_GRID;       p.ghi   = K_82_GRID_HI;
+        p.bloom = K_82_BLOOM;      p.halo  = K_82_HALO;       p.pri   = K_82_BLUE;     p.hot  = K_82_HOT;
+        p.sblm  = K_82_YEL_BLOOM;  p.shlo  = K_82_YEL_HALO;   p.sec   = K_82_YELLOW;   p.shot = K_82_YEL_HOT;
+        p.dim   = K_82_DIM;        p.mcp   = K_82_MCP;
+    } else {
+        p.sky_t = K_SKY_TOP;       p.sky_m = K_SKY_MID;       p.sky_h = K_SKY_HOR;
+        p.pnl   = K_PANEL;         p.pnl_hi = K_PANEL_HI;
+        p.gdim  = K_GRID_DIM;      p.grid  = K_GRID;          p.ghi   = K_GRID_HI;
+        p.bloom = K_CYAN_BLOOM;    p.halo  = K_CYAN_HALO;     p.pri   = K_CYAN;        p.hot  = K_CYAN_HOT;
+        p.sblm  = K_CLU_BLOOM;     p.shlo  = K_CLU_HALO;      p.sec   = K_CLU;         p.shot = K_CLU_HOT;
+        p.dim   = K_DIM;           p.mcp   = K_CLU;
+    }
+    return p;
+}
+
 /* Screen band geometry (240 x 240 total; max canvas 240 x 144) */
 #define HDR_H  28
 #define MAIN_Y 28
@@ -154,6 +211,10 @@ static struct {
     int8_t shock_dir;
     uint8_t turbo_ttl;
     uint8_t oct_pulse;
+    int8_t  fx_param;
+    uint8_t fx_val;
+    uint8_t fx_ttl;
+    int8_t  fx_dir;
     uint8_t sky_star_x[6];
     uint8_t sky_star_y[6];
     uint8_t sky_star_ttl[6];
@@ -852,6 +913,12 @@ static void knob_set(int k, int v)
     ui.shock_ttl = 14;
     ui.shock_dir = (int8_t)dir;
     ui.turbo_ttl = 12;
+    if (k == P_CUTOFF || k == P_PULSE || k == P_REVERB || k == P_DETUNE) {
+        ui.fx_param = (int8_t)k;
+        ui.fx_val = (uint8_t)v;
+        ui.fx_ttl = 30;
+        ui.fx_dir = (int8_t)dir;
+    }
     bike_turn_dir(&ui.bike[1], dir);
     mark_dirty();
 }
@@ -1024,6 +1091,7 @@ static void bikes_step(void)
     if (ui.spark_ttl > 0) ui.spark_ttl--;
     if (ui.knob_ripple > 0) ui.knob_ripple--;
     if (ui.turbo_ttl > 0) ui.turbo_ttl--;
+    if (ui.fx_ttl > 0) ui.fx_ttl--;
     if (ui.shock_ttl > 0) {
         ui.shock_ttl--;
         if (ui.shock_ttl == 0) ui.oct_pulse = 0;
@@ -1042,10 +1110,8 @@ static void bikes_step(void)
 /* ----------------------------------------------------- input handling --- */
 static void set_view(int v)
 {
-    if (v != (int)ui.view) {
-        ui.view = (uint8_t)v;
-        midi_tx_cc(EN_CC_VIEW, (uint32_t)v);
-    }
+    ui.view = (uint8_t)v;
+    midi_tx_cc(EN_CC_VIEW, (uint32_t)v);
     ui.touched = -1;
 }
 
@@ -1359,25 +1425,26 @@ static void draw_header(void)
     int msg = plat_ms() < ui.msg_until;
     int b = plat_battery();
     int frz = en_frozen;
-    int ares = en_scene_theme(proj.scene);
+    int th = en_scene_theme(proj.scene);
     uint32_t beat = (en_bars / 4u) & 1u;
     uint32_t h = hash(hash(2166136261u, proj.scene | ((uint32_t)en_playing << 5) | ((uint32_t)frz << 6) |
                                         ((uint32_t)ui.dirty << 7) | ((uint32_t)msg << 8) | ((uint32_t)en_ext << 9) |
-                                        ((uint32_t)ares << 10)),
+                                        ((uint32_t)th << 10)),
                       (uint32_t)proj.par[P_TEMPO] | (beat << 10) | ((uint32_t)(b + 1) << 12));
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
     if (h == ui.sig[0]) return;
     ui.sig[0] = h;
 
-    uint16_t p_bg    = ares ? K_ARES_PANEL : K_PANEL;
-    uint16_t p_acc   = ares ? (frz ? K_CLU : K_ARES_RED) : (frz ? K_CLU : K_CYAN);
-    uint16_t p_hot   = ares ? (frz ? K_CLU_HOT : K_ARES_HOT) : (frz ? K_CLU_HOT : K_CYAN_HOT);
-    uint16_t p_halo  = ares ? (frz ? K_CLU_BLOOM : K_ARES_BLOOM) : (frz ? K_CLU_BLOOM : K_CYAN_BLOOM);
-    uint16_t p_grid  = ares ? K_ARES_GRID : K_GRID;
-    uint16_t p_ghi   = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t p_dim   = ares ? K_ARES_DIM : K_DIM;
-    uint16_t p_sec   = ares ? K_STEEL : K_CLU;
+    theme_pal_t pal = get_pal(th);
+    uint16_t p_bg    = pal.pnl;
+    uint16_t p_acc   = frz ? K_CLU : pal.pri;
+    uint16_t p_hot   = frz ? K_CLU_HOT : pal.hot;
+    uint16_t p_halo  = frz ? K_CLU_BLOOM : pal.bloom;
+    uint16_t p_grid  = pal.grid;
+    uint16_t p_ghi   = pal.ghi;
+    uint16_t p_dim   = pal.dim;
+    uint16_t p_sec   = pal.sec;
 
     cv_begin(240, HDR_H, K_BG);
     /* Glowing twin-row neon bottom scanline */
@@ -1464,27 +1531,190 @@ static void draw_bike_trail(const bike_t *b, uint16_t bloom, uint16_t halo, uint
     cv_pset(hx + (b->dx > 0 ? 3 : b->dx < 0 ? -3 : 0), hy + (b->dy > 0 ? 3 : b->dy < 0 ? -3 : 0), tip);
 }
 
+static void draw_knob_fx_arena(int th, int frz, const theme_pal_t *p)
+{
+    int i;
+    int ttl = (int)ui.fx_ttl;
+    if (ttl <= 0 || ui.fx_param < 0) return;
+    int a = ttl > 10 ? 16 : (ttl * 16) / 10;
+    int v = (int)ui.fx_val;
+    int kp = (int)ui.fx_param;
+    uint16_t pri = mix16(K_BG, frz ? K_CLU : p->pri, a);
+    uint16_t hot = mix16(K_BG, frz ? K_CLU_HOT : p->hot, a);
+    uint16_t hlo = mix16(K_BG, frz ? K_CLU_HALO : p->halo, a);
+    uint16_t sec = mix16(K_BG, p->sec, a);
+    uint16_t mcp = mix16(K_BG, p->mcp, a);
+    float ph = (float)ui.frame * (0.09f + (float)v * 0.0022f);
+
+    if (kp == P_CUTOFF) {
+        if (th == 1) {
+            /* ARES: V-shaped laser scanner blades opening with cutoff */
+            int32_t spread = 8 + (v * 94) / 100;
+            cv_line(120, 0, 120 - spread, 46, hlo);
+            cv_line(120, 0, 120 + spread, 46, hlo);
+            cv_line(120, 1, 120 - spread, 46, pri);
+            cv_line(120, 1, 120 + spread, 46, pri);
+            cv_line(120 - spread, 46, 120 + spread, 46, hot);
+        } else if (th == 2) {
+            /* 1982: Segmented MCP cone opening on the horizon */
+            int32_t cw = 12 + (v * 48) / 100;
+            for (i = 0; i < 6; i++) {
+                int32_t y = 8 + i * 6;
+                int32_t rw = cw - (i * cw) / 10;
+                cv_rect(120 - rw, y, rw * 2, 3, (i & 1) ? pri : mcp);
+            }
+            cv_rect(120 - cw / 3, 20, (cw * 2) / 3, 4, hot);
+        } else {
+            /* LEGACY: Grid portal gates opening symmetrically */
+            int32_t gap = 6 + (v * 82) / 100;
+            cv_rect(120 - gap, 6, 4, 40, hlo);
+            cv_rect(120 + gap - 4, 6, 4, 40, hlo);
+            cv_rect(120 - gap + 1, 6, 2, 40, pri);
+            cv_rect(120 + gap - 3, 6, 2, 40, pri);
+            cv_rect(120 - gap / 2, 44, gap, 2, hot);
+        }
+    } else if (kp == P_PULSE) {
+        int32_t cx = 120, cy = 88;
+        if (th == 1) {
+            /* ARES: Rotating triangular laser disc */
+            int32_t r = 12 + (v * 22) / 100;
+            int32_t px[3], py[3], ix[3], iy[3];
+            for (i = 0; i < 3; i++) {
+                float ang = ph + (float)i * (FM_TWO_PI / 3.0f);
+                px[i] = cx + (int32_t)(fm_sinf(ang) * (float)r);
+                py[i] = cy - (int32_t)(fm_cosf(ang) * (float)r);
+                ix[i] = cx + (int32_t)(fm_sinf(ang + 0.5f) * (float)(r / 2));
+                iy[i] = cy - (int32_t)(fm_cosf(ang + 0.5f) * (float)(r / 2));
+            }
+            for (i = 0; i < 3; i++) {
+                cv_line(px[i], py[i], px[(i + 1) % 3], py[(i + 1) % 3], pri);
+                cv_line(ix[i], iy[i], ix[(i + 1) % 3], iy[(i + 1) % 3], sec);
+            }
+        } else if (th == 2) {
+            /* 1982: Blue ring + Bit YES/NO flashing octahedron */
+            int32_t r = 10 + (v * 18) / 100;
+            int yes = ((ui.frame / 6u) & 1u) != 0u;
+            uint16_t bc = yes ? sec : mcp;
+            for (i = 0; i < 8; i++) {
+                float a0 = ph + (float)i * (FM_TWO_PI / 8.0f);
+                float a1 = a0 + (FM_TWO_PI / 8.0f) * 0.72f;
+                cv_line(cx + (int32_t)(fm_sinf(a0) * (float)r), cy - (int32_t)(fm_cosf(a0) * (float)r),
+                        cx + (int32_t)(fm_sinf(a1) * (float)r), cy - (int32_t)(fm_cosf(a1) * (float)r), pri);
+            }
+            int32_t br = yes ? (r / 2 + 3) : (r / 2 - 1);
+            cv_line(cx, cy - br, cx + br, cy, bc);
+            cv_line(cx + br, cy, cx, cy + br, bc);
+            cv_line(cx, cy + br, cx - br, cy, bc);
+            cv_line(cx - br, cy, cx, cy - br, bc);
+            cv_disc(cx, cy, 2, hot);
+        } else {
+            /* LEGACY: Dual-ring Identity Disc */
+            int32_t r = 12 + (v * 22) / 100;
+            for (i = 0; i < 16; i++) {
+                if ((i & 3) == 0) continue;
+                float a0 = ph + (float)i * (FM_TWO_PI / 16.0f);
+                float a1 = a0 + (FM_TWO_PI / 16.0f) * 0.85f;
+                cv_line(cx + (int32_t)(fm_sinf(a0) * (float)r), cy - (int32_t)(fm_cosf(a0) * (float)r),
+                        cx + (int32_t)(fm_sinf(a1) * (float)r), cy - (int32_t)(fm_cosf(a1) * (float)r), pri);
+                cv_line(cx + (int32_t)(fm_sinf(a0) * (float)(r - 4)), cy - (int32_t)(fm_cosf(a0) * (float)(r - 4)),
+                        cx + (int32_t)(fm_sinf(a1) * (float)(r - 4)), cy - (int32_t)(fm_cosf(a1) * (float)(r - 4)), hot);
+            }
+        }
+    } else if (kp == P_REVERB) {
+        if (th == 1) {
+            /* ARES: Expanding monolithic rectangular tunnel */
+            for (i = 0; i < 4; i++) {
+                int32_t hw = 14 + i * (6 + v / 7);
+                int32_t hh = 8 + i * (4 + v / 14);
+                cv_box(120 - hw, 62 - hh, hw * 2, hh * 2, (i & 1) ? sec : pri);
+            }
+        } else if (th == 2) {
+            /* 1982: Classic Recognizer hovering above horizon + stepped echo ripples */
+            int32_t ry = 18 - (v * 8) / 100;
+            cv_box(100, ry, 40, 8, pri);
+            cv_rect(112, ry + 3, 16, 2, mcp);
+            cv_box(102, ry + 8, 8, 16, pri);
+            cv_box(130, ry + 8, 8, 16, pri);
+            for (i = 0; i < 3; i++) {
+                int32_t ew = 26 + i * (14 + v / 5);
+                int32_t ey = 56 + i * 16;
+                cv_rect(120 - ew, ey, ew * 2, 1, (i == 0) ? hot : pri);
+            }
+        } else {
+            /* LEGACY: Concentric Cathedral arches rising above horizon */
+            for (i = 0; i < 4; i++) {
+                int32_t hw = 18 + i * (8 + v / 5);
+                int32_t ah = 12 + i * (5 + v / 12);
+                int32_t top = 46 - ah;
+                if (top < 2) top = 2;
+                cv_line(120 - hw, 46, 120 - hw + 6, top, (i == 0) ? hot : pri);
+                cv_line(120 - hw + 6, top, 120 + hw - 6, top, (i == 0) ? hot : pri);
+                cv_line(120 + hw - 6, top, 120 + hw, 46, (i == 0) ? hot : pri);
+            }
+        }
+    } else if (kp == P_DETUNE) {
+        int32_t dx = 8 + (v * 88) / 100;
+        if (th == 1) {
+            /* ARES: Digital horizontal fracture / glitch bands */
+            for (i = 0; i < 6; i++) {
+                int32_t y = 38 + i * 14;
+                int32_t sh = ((i & 1) ? dx : -dx) / 2;
+                cv_rect(120 + sh - 36, y, 72, 2, (i & 1) ? sec : pri);
+                cv_rect(120 - sh - 24, y + 3, 48, 1, hot);
+            }
+        } else if (th == 2) {
+            /* 1982: Twin stepped CRT rails opening left/right */
+            cv_line(120 - dx, 54, 120 - dx, 128, pri);
+            cv_line(120 - dx, 84, 120 - dx + 10, 84, hot);
+            cv_line(120 + dx, 54, 120 + dx, 128, sec);
+            cv_line(120 + dx, 96, 120 + dx - 10, 96, hot);
+            cv_rect(120 - dx - 2, 82, 5, 5, pri);
+            cv_rect(120 + dx - 2, 94, 5, 5, sec);
+        } else {
+            /* LEGACY: Symmetric cyan & amber holographic stereo chevrons */
+            cv_line(120 - dx, 56, 120 - dx - 10, 90, pri);
+            cv_line(120 - dx - 10, 90, 120 - dx, 124, pri);
+            cv_line(120 + dx, 56, 120 + dx + 10, 90, sec);
+            cv_line(120 + dx + 10, 90, 120 + dx, 124, sec);
+        }
+    }
+
+    /* Compact active knob badge at top-center */
+    {
+        const char *kn = kp == P_CUTOFF ? "CUTOFF" : kp == P_PULSE ? "PULSE" : kp == P_REVERB ? "SPACE" : "DETUNE";
+        char lbl[20];
+        int k = 0;
+        while (kn[k]) { lbl[k] = kn[k]; k++; }
+        lbl[k++] = ' ';
+        itoa_u((uint32_t)v, lbl + k);
+        int32_t lw = text_w(&FONT_XS, lbl) + 10;
+        cv_chamfer(120 - lw / 2, 3, lw, 15, 3, p->pnl, frz ? K_CLU : p->pri);
+        text_c(120, 5, &FONT_XS, lbl, hot);
+    }
+}
+
 static void draw_grid_arena(void)
 {
     int i;
     int frz = en_frozen;
-    int ares = en_scene_theme(proj.scene);
-    uint16_t c_sky_t = ares ? K_ARES_SKY_TOP : K_SKY_TOP;
-    uint16_t c_sky_m = ares ? K_ARES_SKY_MID : K_SKY_MID;
-    uint16_t c_sky_h = ares ? K_ARES_SKY_HOR : K_SKY_HOR;
-    uint16_t c_pnl   = ares ? K_ARES_PANEL : K_PANEL;
-    uint16_t c_gdim  = ares ? K_ARES_GRID_DIM : K_GRID_DIM;
-    uint16_t c_grid  = ares ? K_ARES_GRID : K_GRID;
-    uint16_t c_ghi   = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t c_bloom = ares ? K_ARES_BLOOM : K_CYAN_BLOOM;
-    uint16_t c_halo  = ares ? K_ARES_HALO : K_CYAN_HALO;
-    uint16_t c_pri   = ares ? K_ARES_RED : K_CYAN;
-    uint16_t c_hot   = ares ? K_ARES_HOT : K_CYAN_HOT;
-    uint16_t c_sblm  = ares ? K_STEEL_BLOOM : K_CLU_BLOOM;
-    uint16_t c_shlo  = ares ? K_STEEL_HALO : K_CLU_HALO;
-    uint16_t c_sec   = ares ? K_STEEL : K_CLU;
-    uint16_t c_shot  = ares ? K_STEEL_HOT : K_CLU_HOT;
-    uint16_t c_dim   = ares ? K_ARES_DIM : K_DIM;
+    int th = en_scene_theme(proj.scene);
+    theme_pal_t pal = get_pal(th);
+    uint16_t c_sky_t = pal.sky_t;
+    uint16_t c_sky_m = pal.sky_m;
+    uint16_t c_sky_h = pal.sky_h;
+    uint16_t c_pnl   = pal.pnl;
+    uint16_t c_gdim  = pal.gdim;
+    uint16_t c_grid  = pal.grid;
+    uint16_t c_ghi   = pal.ghi;
+    uint16_t c_bloom = pal.bloom;
+    uint16_t c_halo  = pal.halo;
+    uint16_t c_pri   = pal.pri;
+    uint16_t c_hot   = pal.hot;
+    uint16_t c_sblm  = pal.sblm;
+    uint16_t c_shlo  = pal.shlo;
+    uint16_t c_sec   = pal.sec;
+    uint16_t c_shot  = pal.shot;
+    uint16_t c_dim   = pal.dim;
 
     int gboost = (int)(en_bass_level * 10.0f + en_arp_glow * 10.0f + (float)ui.knob_ripple * 0.6f);
     if (gboost > 16) gboost = 16;
@@ -1501,7 +1731,7 @@ static void draw_grid_arena(void)
 
     /* Distant TRON Portal Arch & Neon City Skyline silhouettes */
     {
-        uint16_t bldg = frz ? RGB(30, 12, 0) : (ares ? RGB(28, 3, 8) : RGB(0, 22, 42));
+        uint16_t bldg = frz ? RGB(30, 12, 0) : (th == 1 ? RGB(28, 3, 8) : (th == 2 ? RGB(6, 16, 48) : RGB(0, 22, 42)));
         uint16_t win  = frz ? K_CLU_HALO : c_ghi;
         /* Left skyline cluster */
         cv_rect(12, 26, 12, 20, bldg); cv_rect(15, 29, 2, 14, win);
@@ -1602,16 +1832,26 @@ static void draw_grid_arena(void)
         int32_t prog = 16 - (int32_t)ui.shock_ttl;
         int32_t sy = (ui.oct_pulse == 1) ? (MAIN_H - 1 - (prog * 92) / 16) : (48 + (prog * 92) / 16);
         if (sy >= 48 && sy < MAIN_H - 1) {
-            uint16_t sw_c = (frz || (!ares && ui.shock_dir < 0)) ? K_CLU : (ares && ui.shock_dir < 0 ? K_STEEL : c_pri);
-            uint16_t sw_h = (frz || (!ares && ui.shock_dir < 0)) ? K_CLU_HOT : (ares && ui.shock_dir < 0 ? K_STEEL_HOT : c_hot);
+            uint16_t sw_c = (frz || (th == 0 && ui.shock_dir < 0)) ? K_CLU : (ui.shock_dir < 0 ? c_sec : c_pri);
+            uint16_t sw_h = (frz || (th == 0 && ui.shock_dir < 0)) ? K_CLU_HOT : (ui.shock_dir < 0 ? c_shot : c_hot);
             cv_rect(0, sy - 1, 240, 3, sw_c);
             cv_rect(0, sy, 240, 1, sw_h);
         }
     }
 
+    /* Subtle CRT scanlines on TRON (1982) sky */
+    if (th == 2) {
+        for (i = 2; i < 45; i += 3)
+            cv_rect(0, i, 240, 1, K_BG);
+    }
+
     /* 5. Dual Hyper-Luminous Reactive Light Cycles */
     draw_bike_trail(&ui.bike[1], c_sblm, c_shlo, c_sec, c_shot);
     draw_bike_trail(&ui.bike[0], c_bloom, c_halo, c_pri, c_hot);
+
+    /* Per-knob exclusive TRON era animation (CUTOFF / PULSE / SPACE / DETUNE) */
+    if (ui.fx_ttl > 0)
+        draw_knob_fx_arena(th, frz, &pal);
 
     /* Expanding Derezzed Impact Diamond + Flying Shards */
     if (ui.spark_ttl > 0) {
@@ -1650,7 +1890,7 @@ static void draw_grid_arena(void)
         sc[k] = 0;
         cv_text(cw + 11, 6, &FONT_XS, sc, c_dim);
 
-        const char *tag = frz ? "FREEZE" : (ares ? "ARES" : (proj.par[P_CHORDMODE] ? "CHORD" : "POLY"));
+        const char *tag = frz ? "FREEZE" : (th == 1 ? "ARES" : (th == 2 ? "1982" : (proj.par[P_CHORDMODE] ? "CHORD" : "POLY")));
         int32_t tw = text_w(&FONT_XS, tag) + 12;
         cv_chamfer(235 - tw, 3, tw, 16, 3, frz ? K_CLU_HALO : c_pnl, frz ? K_CLU : c_ghi);
         cv_text(241 - tw, 5, &FONT_XS, tag, frz ? K_CLU_HOT : c_pri);
@@ -1662,16 +1902,17 @@ static void draw_pad_page(void)
 {
     int i;
     int frz = en_frozen;
-    int ares = en_scene_theme(proj.scene);
-    uint16_t c_pnl = ares ? K_ARES_PANEL : K_PANEL;
-    uint16_t c_grd = ares ? K_ARES_GRID : K_GRID;
-    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
-    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
-    uint16_t c_hlo = ares ? K_ARES_HALO : K_CYAN_HALO;
-    uint16_t c_sec = ares ? K_STEEL : K_CLU;
-    uint16_t c_sht = ares ? K_STEEL_HOT : K_CLU_HOT;
-    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    int th = en_scene_theme(proj.scene);
+    theme_pal_t pal = get_pal(th);
+    uint16_t c_pnl = pal.pnl;
+    uint16_t c_grd = pal.grid;
+    uint16_t c_ghi = pal.ghi;
+    uint16_t c_pri = pal.pri;
+    uint16_t c_hot = pal.hot;
+    uint16_t c_hlo = pal.halo;
+    uint16_t c_sec = pal.sec;
+    uint16_t c_sht = pal.shot;
+    uint16_t c_dim = pal.dim;
     cv_chamfer(8, 8, 224, 78, 5, c_pnl, c_ghi);
     int32_t ax = 16 + (proj.par[P_ATTACK] * 78) / 100;
     int32_t rx = 148 + (proj.par[P_RELEASE] * 74) / 100;
@@ -1688,7 +1929,7 @@ static void draw_pad_page(void)
     cv_disc(ax, top_y, 3, c_hot);
     cv_disc(fx, fy, 2, c_sht);
 
-    cv_text(16, 12, &FONT_XS, proj.par[P_PADCOLOR] ? "ADAGIO STRINGS" : (ares ? "ARES BRASS" : "CS-80 BRASS"), c_hot);
+    cv_text(16, 12, &FONT_XS, proj.par[P_PADCOLOR] ? "ADAGIO STRINGS" : (th == 2 ? "1982 MOOG/GDS" : (th == 1 ? "ARES BRASS" : "CS-80 BRASS")), c_hot);
     cv_text(154, 12, &FONT_XS, "BLOOM", c_sec);
 
     for (i = 0; i < EN_NPAD; i++) {
@@ -1703,7 +1944,7 @@ static void draw_pad_page(void)
         nt[k++] = (char)('0' + (m / 12) - 1);
         nt[k] = 0;
         text_c(x + 25, 100, &FONT_S, nt, en_pad_amp[i] > 0.05f ? K_TEXT : c_dim);
-        cv_rect(x + 3, 124, 44, 5, ares ? K_ARES_GRID_DIM : K_GRID_DIM);
+        cv_rect(x + 3, 124, 44, 5, pal.gdim);
         if (w > 0) cv_rect(x + 3, 124, w, 5, frz ? K_CLU : c_pri);
     }
 }
@@ -1711,17 +1952,18 @@ static void draw_pad_page(void)
 static void draw_arp_page(void)
 {
     int s;
-    int ares = en_scene_theme(proj.scene);
-    uint16_t c_pnl = ares ? K_ARES_PANEL : K_PANEL;
-    uint16_t c_phi = ares ? K_ARES_PANEL_HI : K_PANEL_HI;
-    uint16_t c_grd = ares ? K_ARES_GRID : K_GRID;
-    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
-    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
-    uint16_t c_sec = ares ? K_STEEL : K_CLU;
-    uint16_t c_shl = ares ? K_STEEL_HALO : K_CLU_HALO;
-    uint16_t c_sht = ares ? K_STEEL_HOT : K_CLU_HOT;
-    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    int th = en_scene_theme(proj.scene);
+    theme_pal_t pal = get_pal(th);
+    uint16_t c_pnl = pal.pnl;
+    uint16_t c_phi = pal.pnl_hi;
+    uint16_t c_grd = pal.grid;
+    uint16_t c_ghi = pal.ghi;
+    uint16_t c_pri = pal.pri;
+    uint16_t c_hot = pal.hot;
+    uint16_t c_sec = pal.sec;
+    uint16_t c_shl = pal.shlo;
+    uint16_t c_sht = pal.shot;
+    uint16_t c_dim = pal.dim;
     cv_chamfer(10, 6, 118, 22, 4, c_pnl, c_pri);
     cv_text(18, 9, &FONT_B, EN_ARPPAT_NAME[proj.par[P_ARPPAT]], c_hot);
     if (en_arp_note > 0) {
@@ -1761,15 +2003,16 @@ static void draw_arp_page(void)
 static void draw_bass_page(void)
 {
     int i;
-    int ares = en_scene_theme(proj.scene);
-    uint16_t c_pnl = ares ? K_ARES_PANEL : K_PANEL;
-    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
-    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
-    uint16_t c_sec = ares ? K_ARES_RED : K_CLU;
-    uint16_t c_shl = ares ? K_ARES_HALO : K_CLU_HALO;
-    uint16_t c_sht = ares ? K_ARES_HOT : K_CLU_HOT;
-    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    int th = en_scene_theme(proj.scene);
+    theme_pal_t pal = get_pal(th);
+    uint16_t c_pnl = pal.pnl;
+    uint16_t c_ghi = pal.ghi;
+    uint16_t c_pri = pal.pri;
+    uint16_t c_hot = pal.hot;
+    uint16_t c_sec = (th == 1) ? pal.pri : pal.sec;
+    uint16_t c_shl = (th == 1) ? pal.halo : pal.shlo;
+    uint16_t c_sht = (th == 1) ? pal.hot : pal.shot;
+    uint16_t c_dim = pal.dim;
     cv_chamfer(8, 8, 224, 76, 5, c_pnl, c_sec);
     float drv = (float)proj.par[P_DRIVE] * 0.01f;
     float lvl = fm_maxf(en_bass_level, 0.25f);
@@ -1777,6 +2020,7 @@ static void draw_bass_page(void)
     for (i = 0; i < 212; i += 2) {
         float t = (float)i * (FM_TWO_PI / 72.0f) + (float)ui.frame * 0.16f;
         float w = fm_tanhf((fm_sinf(t) * 0.7f + (t - fm_floorf(t / FM_TWO_PI) * FM_TWO_PI - FM_PI) * 0.18f) * (1.0f + 3.0f * drv));
+        if (th == 2) w = fm_floorf(w * 4.5f + 0.5f) * (1.0f / 4.5f);
         int32_t y = 48 - (int32_t)(w * 26.0f * lvl);
         if (i > 0) {
             cv_line(14 + i - 2, py + 1, 14 + i, y + 1, c_shl);
@@ -1784,7 +2028,7 @@ static void draw_bass_page(void)
         }
         py = y;
     }
-    cv_text(16, 13, &FONT_XS, ares ? "ARES SUB + DIODE DRIVE" : "GRID SUB + DRIVE", c_sec);
+    cv_text(16, 13, &FONT_XS, th == 2 ? "8-BIT TRI + PULSE" : (th == 1 ? "ARES SUB + DIODE DRIVE" : "GRID SUB + DRIVE"), c_sec);
     if (en_bass_note > 0) {
         char nt[8];
         const char *nn = EN_NOTE_NAME[en_bass_note % 12];
@@ -1802,23 +2046,24 @@ static void draw_bass_page(void)
     cv_text(126, 94, &FONT_XS, "LFO SWEEP", c_dim);
     cv_chamfer(126, 106, 104, 16, 3, c_pnl, c_ghi);
     int32_t lx = 178 + (int32_t)(en_lfo_val * 44.0f);
-    cv_rect(lx - 4, 109, 8, 10, ares ? K_STEEL : K_CLU);
+    cv_rect(lx - 4, 109, 8, 10, pal.sec);
 }
 
 static void draw_disc_page(void)
 {
     int i;
     int frz = en_frozen;
-    int ares = en_scene_theme(proj.scene);
-    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
-    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
-    uint16_t c_hlo = ares ? K_ARES_HALO : K_CYAN_HALO;
-    uint16_t c_grd = ares ? K_ARES_GRID : K_GRID;
-    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t c_pnl = ares ? K_ARES_PANEL_HI : K_PANEL_HI;
-    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
-    uint16_t c_sec = ares ? K_STEEL : K_CLU;
-    uint16_t c_sht = ares ? K_STEEL_HOT : K_CLU_HOT;
+    int th = en_scene_theme(proj.scene);
+    theme_pal_t pal = get_pal(th);
+    uint16_t c_pri = pal.pri;
+    uint16_t c_hot = pal.hot;
+    uint16_t c_hlo = pal.halo;
+    uint16_t c_grd = pal.grid;
+    uint16_t c_ghi = pal.ghi;
+    uint16_t c_pnl = pal.pnl_hi;
+    uint16_t c_dim = pal.dim;
+    uint16_t c_sec = pal.sec;
+    uint16_t c_sht = pal.shot;
     int32_t cx = 68, cy = 72;
     uint32_t ap = pool_abs();
     uint32_t ch = 0;
@@ -1867,7 +2112,7 @@ static void draw_disc_page(void)
         text_c(cx, cy - 7, &FONT_B, nm, frz ? K_CLU_HOT : K_TEXT);
     }
 
-    int bank = (proj.scene >= 8) ? 8 : 0;
+    int bank = ((int)proj.scene / 8) * 8;
     for (i = 0; i < 8; i++) {
         int sc = bank + i;
         int32_t y = 8 + i * 16;
@@ -1881,15 +2126,16 @@ static void draw_fx_page(void)
 {
     int32_t cx = 120, cy = 72;
     int frz = en_frozen;
-    int ares = en_scene_theme(proj.scene);
-    uint16_t c_grd = ares ? K_ARES_GRID : K_GRID;
-    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
-    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
-    uint16_t c_hlo = ares ? K_ARES_HALO : K_CYAN_HALO;
-    uint16_t c_sec = ares ? K_STEEL : K_CLU;
-    uint16_t c_sht = ares ? K_STEEL_HOT : K_CLU_HOT;
-    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    int th = en_scene_theme(proj.scene);
+    theme_pal_t pal = get_pal(th);
+    uint16_t c_grd = pal.grid;
+    uint16_t c_ghi = pal.ghi;
+    uint16_t c_pri = pal.pri;
+    uint16_t c_hot = pal.hot;
+    uint16_t c_hlo = pal.halo;
+    uint16_t c_sec = pal.sec;
+    uint16_t c_sht = pal.shot;
+    uint16_t c_dim = pal.dim;
     int32_t r_rev = 20 + (proj.par[P_REVERB] * 36) / 100;
     int32_t r_shm = 12 + (proj.par[P_SHIMMER] * 26) / 100 + (int32_t)(en_spark_glow * 8.0f);
     int i;
@@ -1912,7 +2158,7 @@ static void draw_fx_page(void)
     if (!ping) cv_disc(cx - dspan, cy, 2, c_sht);
     else cv_disc(cx + dspan, cy, 2, c_sht);
 
-    text_c(cx, 8, &FONT_XS, frz ? "CATHEDRAL FROZEN" : (ares ? "ARES CHAMBER" : "DIGITAL CATHEDRAL"), frz ? K_CLU : c_hot);
+    text_c(cx, 8, &FONT_XS, frz ? "CATHEDRAL FROZEN" : (th == 2 ? "82 DIGITAL ROOM" : (th == 1 ? "ARES CHAMBER" : "DIGITAL CATHEDRAL")), frz ? K_CLU : c_hot);
     text_c(cx, 124, &FONT_XS, EN_DTIME_NAME[proj.par[P_DTIME]], c_dim);
 }
 
@@ -1920,15 +2166,16 @@ static void draw_sys_page(void)
 {
     uint32_t cpu = plat_cpu_pct();
     int hp = plat_headphones();
-    int ares = en_scene_theme(proj.scene);
-    uint16_t c_pnl = ares ? K_ARES_PANEL : K_PANEL;
-    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
-    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
-    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    int th = en_scene_theme(proj.scene);
+    theme_pal_t pal = get_pal(th);
+    uint16_t c_pnl = pal.pnl;
+    uint16_t c_pri = pal.pri;
+    uint16_t c_hot = pal.hot;
+    uint16_t c_ghi = pal.ghi;
+    uint16_t c_dim = pal.dim;
     cv_chamfer(8, 8, 224, 126, 6, c_pnl, c_pri);
     cv_text(18, 16, &FONT_B, "THE GRID  v" EN_VERSION, c_hot);
-    cv_text(18, 35, &FONT_XS, ares ? "TRON: ARES INDUSTRIAL SYNTH" : "TRON: LEGACY CINEMATIC SYNTH", c_dim);
+    cv_text(18, 35, &FONT_XS, th == 2 ? "TRON 1982 8-BIT SYNTH" : (th == 1 ? "TRON: ARES INDUSTRIAL SYNTH" : "TRON: LEGACY CINEMATIC SYNTH"), c_dim);
 
     char ct[16] = "CPU LOAD ";
     itoa_u(cpu, ct + 9);
@@ -1974,24 +2221,25 @@ static void draw_knobs(void)
 {
     int i, now_touch = ui.touched >= 0 && plat_ms() < ui.touch_until;
     int frz = en_frozen;
-    int ares = en_scene_theme(proj.scene);
-    uint32_t h = hash(2166136261u, ui.view | ((uint32_t)(now_touch ? ui.touched + 1 : 0) << 8) | ((uint32_t)frz << 16) | ((uint32_t)ares << 17));
+    int th = en_scene_theme(proj.scene);
+    uint32_t h = hash(2166136261u, ui.view | ((uint32_t)(now_touch ? ui.touched + 1 : 0) << 8) | ((uint32_t)frz << 16) | ((uint32_t)th << 17));
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)(knob_get(VIEW_KNOB[ui.view][i]) + 1000));
     if (h == ui.sig[2]) return;
     ui.sig[2] = h;
 
-    uint16_t c_pnl  = ares ? K_ARES_PANEL : K_PANEL;
-    uint16_t c_gdim = ares ? K_ARES_GRID_DIM : K_GRID_DIM;
-    uint16_t c_grd  = ares ? K_ARES_GRID : K_GRID;
-    uint16_t c_ghi  = ares ? K_ARES_GRID_HI : K_GRID_HI;
-    uint16_t c_pri  = ares ? K_ARES_RED : K_CYAN;
-    uint16_t c_hot  = ares ? K_ARES_HOT : K_CYAN_HOT;
-    uint16_t c_hlo  = ares ? K_ARES_HALO : K_CYAN_HALO;
-    uint16_t c_sec  = ares ? K_STEEL : K_CLU;
-    uint16_t c_shlo = ares ? K_STEEL_HALO : K_CLU_HALO;
-    uint16_t c_shot = ares ? K_STEEL_HOT : K_CLU_HOT;
-    uint16_t c_dim  = ares ? K_ARES_DIM : K_DIM;
+    theme_pal_t pal = get_pal(th);
+    uint16_t c_pnl  = pal.pnl;
+    uint16_t c_gdim = pal.gdim;
+    uint16_t c_grd  = pal.grid;
+    uint16_t c_ghi  = pal.ghi;
+    uint16_t c_pri  = pal.pri;
+    uint16_t c_hot  = pal.hot;
+    uint16_t c_hlo  = pal.halo;
+    uint16_t c_sec  = pal.sec;
+    uint16_t c_shlo = pal.shlo;
+    uint16_t c_shot = pal.shot;
+    uint16_t c_dim  = pal.dim;
 
     cv_begin(240, KNB_H, K_BG);
     /* Page title strip + 7 neon pips */
@@ -2117,6 +2365,7 @@ void ui_init(void)
     memset(&ui, 0, sizeof ui);
     for (i = 0; i < NKEYS; i++) ui.key_note[i] = -1;
     ui.touched = -1;
+    ui.fx_param = -1;
     ui.last_hp = -2;
     ui.anim_rng = 0x54524F4Eu;
     bike_init(&ui.bike[0], 56, 96, GRID_STEP, 0);

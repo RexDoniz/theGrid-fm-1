@@ -10,14 +10,14 @@
 #ifdef APP_VERSION
 #define EN_VERSION APP_VERSION
 #else
-#define EN_VERSION "0.6.0"
+#define EN_VERSION "0.7.0"
 #endif
 
 /* Safe flash store map (identical safe sectors to fm1-amb) */
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x44495247u           /* "GRID" */
-#define PROJ_FORMAT 2u
+#define PROJ_FORMAT 3u
 #define NSCENES EN_NSCENES
 
 typedef struct {
@@ -30,7 +30,7 @@ typedef struct {
     int16_t par[P_NPARAMS];
     uint16_t pool;
     uint8_t leds;                        /* 0 off, 1 Tron full, 2 keys only */
-    uint8_t scene;                       /* 0..7 active scene */
+    uint8_t scene;                       /* 0..23 active scene */
     uint8_t rsv0[2];
     slot_t slot[NSCENES];
     uint8_t rsv[16];

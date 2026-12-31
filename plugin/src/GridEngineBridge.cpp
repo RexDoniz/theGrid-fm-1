@@ -75,7 +75,9 @@ bool popMidiOut(MidiPacket& out)
 
 void publishTelemetry(uint8_t activeScene, uint8_t chordMode, uint8_t rootPc, uint8_t scaleIdx,
                       uint8_t hostSync, int16_t tempo, bool hasMulti,
-                      const int16_t* par, uint8_t playParam, uint8_t freezeParam, uint32_t paramRev)
+                      const int16_t* par, uint8_t playParam, uint8_t freezeParam, uint32_t paramRev,
+                      uint8_t activeView, uint8_t viewLinked, uint32_t viewRev,
+                      const uint8_t* liveNotes, int8_t hwOctave)
 {
     const uint32_t s = gSeq.load(std::memory_order_relaxed);
     gSeq.store(s + 1u, std::memory_order_release);
@@ -129,6 +131,12 @@ void publishTelemetry(uint8_t activeScene, uint8_t chordMode, uint8_t rootPc, ui
     gSnap.paramRev    = paramRev;
     gSnap.keyCnt      = en_key_cnt;
     gSnap.lastKey     = en_last_key;
+    gSnap.activeView  = activeView;
+    gSnap.viewLinked  = viewLinked;
+    gSnap.viewRev     = viewRev;
+    if (liveNotes)
+        std::memcpy(gSnap.liveNotes, liveNotes, sizeof(gSnap.liveNotes));
+    gSnap.hwOctave    = hwOctave;
 
     gSeq.store(s + 2u, std::memory_order_release);
 }
