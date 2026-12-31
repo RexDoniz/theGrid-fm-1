@@ -120,11 +120,15 @@ void publishTelemetry(uint8_t activeScene, uint8_t chordMode, uint8_t rootPc, ui
     gSnap.hasOwner          = (gOwner.load(std::memory_order_relaxed) != nullptr) ? 1u : 0u;
     gSnap.multipleInstances = hasMulti ? 1u : 0u;
     gSnap.uiClaimPending    = gClaimRequest.load(std::memory_order_relaxed) ? 1u : 0u;
-    if (par)
+    if (par) {
         std::memcpy(gSnap.par, par, sizeof(gSnap.par));
+        gSnap.driveParam = static_cast<uint8_t>(par[P_DRIVE] < 0 ? 0 : (par[P_DRIVE] > 100 ? 100 : par[P_DRIVE]));
+    }
     gSnap.playParam   = playParam;
     gSnap.freezeParam = freezeParam;
     gSnap.paramRev    = paramRev;
+    gSnap.keyCnt      = en_key_cnt;
+    gSnap.lastKey     = en_last_key;
 
     gSeq.store(s + 2u, std::memory_order_release);
 }

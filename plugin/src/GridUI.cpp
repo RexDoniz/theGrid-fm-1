@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #include "GridUI.hpp"
+#include "DistrhoStandaloneUtils.hpp"
 #include "FontData.hpp"
 #include "RexSignatureTex.hpp"
 #include <cmath>
@@ -63,8 +64,10 @@ GridUI::GridUI()
     int16_t par[P_NPARAMS];
     uint16_t pool = 0;
     en_scene(0, par, &pool);
-    for (int i = 0; i < P_NPARAMS; ++i)
+    for (int i = 0; i < P_NPARAMS; ++i) {
         fValues[i] = static_cast<float>(par[i]);
+        fPrevPar[i] = par[i];
+    }
     fValues[P_NPARAMS + K_EXTRA_SCENE]      = 0.0f;
     fValues[P_NPARAMS + K_EXTRA_PLAY]       = 0.0f;
     fValues[P_NPARAMS + K_EXTRA_FREEZE]     = 0.0f;
@@ -74,6 +77,11 @@ GridUI::GridUI()
 
     initLayout();
     GridBridge::readTelemetry(fTel);
+    if (!fMidiRequested && isUsingNativeAudio() && supportsMIDI()) {
+        fMidiRequested = true;
+        if (!isMIDIEnabled())
+            requestMIDI();
+    }
 }
 
 GridUI::~GridUI()
@@ -206,11 +214,20 @@ void GridUI::setParamFromUI(uint32_t idx, int val)
     int lo, hi, def;
     getParamRange(idx, lo, hi, def);
     val = clampi(val, lo, hi);
+    const int oldVal = static_cast<int>(std::lround(fValues[idx]));
+    const int dir = (val >= oldVal) ? 1 : -1;
     fValues[idx] = static_cast<float>(val);
+    if (idx < static_cast<uint32_t>(P_NPARAMS))
+        fPrevPar[idx] = val;
     editParameter(idx, true);
     setParameterValue(idx, static_cast<float>(val));
     editParameter(idx, false);
-    fViz.triggerKnobRipple();
+    if (idx == P_NPARAMS + K_EXTRA_FREEZE)
+        fViz.triggerButtonAction(true, val != 0);
+    else if (idx == P_NPARAMS + K_EXTRA_PLAY)
+        fViz.triggerButtonAction(false, val != 0);
+    else
+        fViz.triggerKnobAction(dir, fValues[P_NPARAMS + K_EXTRA_FREEZE] > 0.5f);
     repaint();
 }
 
@@ -287,25 +304,45 @@ void GridUI::stateChanged(const char* key, const char* value)
 void GridUI::uiIdle()
 {
     fTime += 1.0f / 60.0f;
+    if (!fMidiRequested && isUsingNativeAudio() && supportsMIDI()) {
+        fMidiRequested = true;
+        if (!isMIDIEnabled())
+            requestMIDI();
+    }
     GridBridge::readTelemetry(fTel);
     if (fTel.paramRev != fLastParamRev) {
         const uint32_t dragIdx = (fDragCtrl >= 0 && fDragCtrl < fControlCount)
                                    ? fControls[fDragCtrl].paramIndex
                                    : kParamCount;
+        int dir = 0;
+        bool sceneOrStateChanged = (static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])) != fTel.activeScene) ||
+                                   ((fValues[P_NPARAMS + K_EXTRA_PLAY] > 0.5f) != (fTel.playParam != 0)) ||
+                                   ((fValues[P_NPARAMS + K_EXTRA_FREEZE] > 0.5f) != (fTel.freezeParam != 0));
         for (int i = 0; i < P_NPARAMS; ++i) {
-            if (static_cast<uint32_t>(i) != dragIdx)
+            if (static_cast<uint32_t>(i) != dragIdx) {
+                if (fTel.par[i] != fPrevPar[i]) {
+                    dir = (fTel.par[i] > fPrevPar[i]) ? 1 : -1;
+                    fPrevPar[i] = fTel.par[i];
+                }
                 fValues[i] = static_cast<float>(fTel.par[i]);
+            }
         }
         fValues[P_NPARAMS + K_EXTRA_SCENE]  = static_cast<float>(fTel.activeScene);
         fValues[P_NPARAMS + K_EXTRA_PLAY]   = static_cast<float>(fTel.playParam);
         fValues[P_NPARAMS + K_EXTRA_FREEZE] = static_cast<float>(fTel.freezeParam);
-        fViz.triggerKnobRipple();
+        if (sceneOrStateChanged)
+            fViz.triggerButtonAction(fTel.freezeParam != 0, true);
+        else
+            fViz.triggerKnobAction(dir == 0 ? 1 : dir, fTel.freezeParam != 0);
         fLastParamRev = fTel.paramRev;
     }
     if (fTel.hostSync && fTel.tempo >= 55 && fTel.tempo <= 150) {
         fValues[P_TEMPO] = static_cast<float>(fTel.tempo);
     }
-    fViz.step(fTel.pulseCnt, fTel.bassCnt, fTel.sparkCnt, fTel.playing != 0, fTel.frozen != 0);
+    fViz.step(fTel.pulseCnt, fTel.bassCnt, fTel.sparkCnt,
+              fTel.keyCnt, fTel.lastKey,
+              fTel.outPeak, fTel.bassLevel, fTel.arpGlow, fValues[P_DRIVE] * 0.01f,
+              fTel.playing != 0, fTel.frozen != 0);
     repaint();
 }
 
@@ -398,7 +435,12 @@ void GridUI::drawTopBar()
     drawBtn(606, 14, 72, 20, play ? "PLAYING" : "PLAY", play, kColCyan);
     drawBtn(684, 14, 72, 20, "FREEZE", frz, kColClu);
     drawBtn(762, 14, 72, 20, "NEXT", false, kColCyan);
-    drawBtn(606, 38, 72, 20, sync ? "SYNC ON" : "SYNC OFF", sync, kColCyan);
+    if (isUsingNativeAudio() && supportsMIDI()) {
+        const bool midiOn = isMIDIEnabled();
+        drawBtn(606, 38, 72, 20, midiOn ? "MIDI ON" : "MIDI OFF", midiOn, kColCyan);
+    } else {
+        drawBtn(606, 38, 72, 20, sync ? "SYNC ON" : "SYNC OFF", sync, kColCyan);
+    }
     drawBtn(684, 38, 72, 20, chord ? "CHORD" : "POLY", chord, kColClu);
     drawBtn(762, 38, 72, 20, "PANIC", false, kColClu);
 
@@ -549,9 +591,9 @@ void GridUI::drawArena()
 
     /* 4. 3D Perspective Grid Floor */
     {
-        const float gGlow = clampf(fTel.arpGlow * 0.8f + fViz.knobRipple * 0.6f, 0.0f, 1.0f);
+        const float gGlow = clampf(fTel.bassLevel * 0.7f + fTel.arpGlow * 0.8f + fViz.knobRipple * 0.6f + fViz.shockWave * 0.5f, 0.0f, 1.0f);
         const Color gCol  = frz ? Color(140, 60, 0, 0.55f + 0.35f * gGlow)
-                                : Color(0, static_cast<int>(76 + 80 * gGlow), static_cast<int>(115 + 105 * gGlow), 0.72f);
+                                : Color(0, static_cast<int>(76 + 96 * gGlow), static_cast<int>(115 + 120 * gGlow), 0.74f);
 
         strokeWidth(1.2f);
         for (int i = -8; i <= 8; ++i) {
@@ -573,6 +615,22 @@ void GridUI::drawArena()
             strokeColor(Color(gCol, 0.25f + 0.75f * t));
             stroke();
         }
+
+        /* Expanding horizontal shockwave scanline on knobs / buttons / keys */
+        if (fViz.shockWave > 0.01f) {
+            const float prog = 1.0f - fViz.shockWave;
+            const float sy   = LightCyclesViz::kHorizY + 2.0f + prog * (kArenaH - LightCyclesViz::kHorizY - 4.0f);
+            const Color swCol = (frz || fViz.shockAmber) ? kColClu : kColCyan;
+            const Color swHot = (frz || fViz.shockAmber) ? kColCluHot : kColCyanHot;
+            beginPath();
+            rect(0, sy - 4.0f, kArenaW, 8.0f);
+            fillColor(Color(swCol, fViz.shockWave * 0.32f));
+            fill();
+            beginPath();
+            rect(0, sy - 1.0f, kArenaW, 2.0f);
+            fillColor(Color(swHot, fViz.shockWave * 0.92f));
+            fill();
+        }
     }
 
     /* Blazing Neon Horizon Beam */
@@ -591,25 +649,27 @@ void GridUI::drawArena()
 
     /* 5. Dual Reactive Light Cycles */
     auto drawBike = [&](const LightCyclesViz::Bike& b, Color cBloom, Color cHalo, Color cCore, Color cHot) {
+        const float boostW = 1.0f + fViz.turbo * 0.45f + b.glow * 0.25f;
         if (b.tn >= 2) {
             for (int i = 0; i < b.tn - 1; ++i) {
                 const float age = static_cast<float>(i + 1) / static_cast<float>(b.tn);
                 beginPath();
                 moveTo(b.tx[i], b.ty[i]);
                 lineTo(b.tx[i + 1], b.ty[i + 1]);
-                strokeWidth(7.0f); strokeColor(Color(cBloom, age * 0.65f)); stroke();
-                strokeWidth(3.5f); strokeColor(Color(cHalo,  age * 0.85f)); stroke();
-                strokeWidth(1.6f); strokeColor(Color(cCore,  age));         stroke();
+                strokeWidth(7.0f * boostW); strokeColor(Color(cBloom, age * 0.70f)); stroke();
+                strokeWidth(3.5f * boostW); strokeColor(Color(cHalo,  age * 0.90f)); stroke();
+                strokeWidth(1.6f * boostW); strokeColor(Color(cCore,  age));         stroke();
             }
         }
         /* Headlight flare */
-        Paint hp = radialGradient(b.x, b.y, 1.0f, 16.0f + b.glow * 10.0f, Color(cHot, 0.95f), Color(cCore, 0.0f));
+        const float hr = 18.0f + b.glow * 12.0f + fViz.turbo * 8.0f;
+        Paint hp = radialGradient(b.x, b.y, 1.0f, hr, Color(cHot, 0.98f), Color(cCore, 0.0f));
         beginPath();
-        circle(b.x, b.y, 24.0f);
+        circle(b.x, b.y, hr + 4.0f);
         fillPaint(hp);
         fill();
         beginPath();
-        circle(b.x, b.y, 3.8f);
+        circle(b.x, b.y, 3.8f + fViz.turbo * 1.4f);
         fillColor(cHot);
         fill();
     };
@@ -1016,23 +1076,31 @@ bool GridUI::onMouse(const MouseEvent& ev)
     }
     if (hitBtn(762, 14, 72, 20)) {
         setState("ui_action", "next_chord");
-        fViz.triggerBurst(fViz.bike[0].x, fViz.bike[0].y, false);
+        fViz.triggerButtonAction(false, true);
         return true;
     }
     if (hitBtn(606, 38, 72, 20)) {
-        const int nv = (fValues[P_NPARAMS + K_EXTRA_HOST_SYNC] > 0.5f) ? 0 : 1;
-        setParamFromUI(P_NPARAMS + K_EXTRA_HOST_SYNC, nv);
+        if (isUsingNativeAudio() && supportsMIDI()) {
+            requestMIDI();
+            fViz.triggerButtonAction(false, false);
+            repaint();
+        } else {
+            const int nv = (fValues[P_NPARAMS + K_EXTRA_HOST_SYNC] > 0.5f) ? 0 : 1;
+            setParamFromUI(P_NPARAMS + K_EXTRA_HOST_SYNC, nv);
+        }
         return true;
     }
     if (hitBtn(684, 38, 72, 20)) {
         const int nv = (fValues[P_CHORDMODE] > 0.5f) ? 0 : 1;
         setParamFromUI(P_CHORDMODE, nv);
+        fViz.triggerButtonAction(nv != 0, false);
         return true;
     }
     if (hitBtn(762, 38, 72, 20)) {
         setState("ui_action", "panic");
         fValues[P_NPARAMS + K_EXTRA_PLAY]   = 0.0f;
         fValues[P_NPARAMS + K_EXTRA_FREEZE] = 0.0f;
+        fViz.triggerButtonAction(true, false);
         repaint();
         return true;
     }

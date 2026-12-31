@@ -126,10 +126,15 @@ static struct {
     uint32_t last_pulse_cnt;
     uint32_t last_bass_cnt;
     uint32_t last_spark_cnt;
+    uint32_t last_key_cnt;
     uint32_t anim_rng;
     int16_t spark_x, spark_y;
     uint8_t spark_ttl;
     uint8_t knob_ripple;
+    uint8_t shock_ttl;
+    int8_t shock_dir;
+    uint8_t turbo_ttl;
+    uint8_t oct_pulse;
     uint8_t sky_star_x[6];
     uint8_t sky_star_y[6];
     uint8_t sky_star_ttl[6];
@@ -770,6 +775,7 @@ static void midi_tx_pc(uint32_t sc)
 {
     if (!proj.par[P_MIDI] || ui.midi_rx) return;
     en_midi_out(0xC0u, sc & 0x7Fu, 0u);
+    en_midi_out(0xB0u, (uint32_t)EN_CC_SCENE, sc & 0x7Fu);
 }
 
 static void midi_tx_note(int note, int on)
@@ -779,13 +785,39 @@ static void midi_tx_note(int note, int on)
     en_midi_out(on ? 0x90u : 0x80u, (uint32_t)note, on ? 110u : 0u);
 }
 
+static void bike_push(bike_t *b, int16_t x, int16_t y);
+static void bike_steer_y(bike_t *b, int16_t target_y)
+{
+    b->dx = 0;
+    b->dy = (target_y < b->y) ? -GRID_STEP : GRID_STEP;
+    bike_push(b, b->x, b->y);
+    b->cooldown = 2;
+    b->glow = 16;
+}
+
+static void bike_turn_dir(bike_t *b, int dir)
+{
+    int8_t ndx = dir > 0 ? (int8_t)(-b->dy) : b->dy;
+    int8_t ndy = dir > 0 ? b->dx : (int8_t)(-b->dx);
+    if (ndx == 0 && ndy == 0) { ndx = GRID_STEP; ndy = 0; }
+    if ((b->x + ndx <= ARENA_X0) || (b->x + ndx >= ARENA_X1)) ndx = (int8_t)(-ndx);
+    if ((b->y + ndy <= ARENA_Y0) || (b->y + ndy >= ARENA_Y1)) ndy = (int8_t)(-ndy);
+    b->dx = ndx;
+    b->dy = ndy;
+    bike_push(b, b->x, b->y);
+    b->cooldown = 2;
+    b->glow = 16;
+}
+
 static void knob_set(int k, int v)
 {
-    int lo, hi;
+    int lo, hi, old_v, dir;
     if (k == K_CPU || k == K_NONE) return;
     knob_range(k, &lo, &hi);
     v = v < lo ? lo : v > hi ? hi : v;
-    if (v == knob_get(k)) return;
+    old_v = knob_get(k);
+    if (v == old_v) return;
+    dir = (v > old_v) ? 1 : -1;
     if (k < P_NPARAMS) {
         int cc;
         proj.par[k] = (int16_t)v;
@@ -797,7 +829,11 @@ static void knob_set(int k, int v)
     } else if (k == K_LEDS) {
         proj.leds = (uint8_t)v;
     }
-    ui.knob_ripple = 12;
+    ui.knob_ripple = 16;
+    ui.shock_ttl = 14;
+    ui.shock_dir = (int8_t)dir;
+    ui.turbo_ttl = 12;
+    bike_turn_dir(&ui.bike[1], dir);
     mark_dirty();
 }
 
@@ -887,19 +923,29 @@ static void bike_turn90(bike_t *b)
 
 static void bikes_step(void)
 {
-    uint32_t pc = en_pulse_cnt, bc = en_bass_cnt, sc = en_spark_cnt;
+    uint32_t pc = en_pulse_cnt, bc = en_bass_cnt, sc = en_spark_cnt, kc = en_key_cnt;
     int pulse_evt = (pc != ui.last_pulse_cnt);
     int bass_evt  = (bc != ui.last_bass_cnt);
     int spark_evt = (sc != ui.last_spark_cnt);
+    int key_evt   = (kc != ui.last_key_cnt);
     ui.last_pulse_cnt = pc;
     ui.last_bass_cnt = bc;
     ui.last_spark_cnt = sc;
+    ui.last_key_cnt = kc;
 
-    if (pulse_evt) {
+    if (key_evt) {
+        int kn = (int)en_last_key;
+        if (kn < 36) kn = 36;
+        if (kn > 84) kn = 84;
+        int16_t target_y = (int16_t)(ARENA_Y1 - 6 - ((kn - 36) * (ARENA_Y1 - ARENA_Y0 - 12)) / 48);
+        bike_steer_y(&ui.bike[0], target_y);
+        ui.turbo_ttl = 16;
+        if (ui.spark_ttl == 0) spawn_burst(ui.bike[0].x, ui.bike[0].y, 0);
+    } else if (pulse_evt) {
         ui.bike[0].glow = 16;
         if (ui.bike[0].cooldown == 0) bike_turn90(&ui.bike[0]);
     }
-    if (bass_evt || ui.knob_ripple == 12) {
+    if (bass_evt || ui.knob_ripple == 16) {
         ui.bike[1].glow = 16;
         if (ui.bike[1].cooldown == 0) bike_turn90(&ui.bike[1]);
     }
@@ -911,31 +957,43 @@ static void bikes_step(void)
         ui.sky_star_ttl[idx] = 24;
     }
 
-    int bi;
+    int steps = 0;
+    if (en_frozen) {
+        steps = ((ui.frame & 3u) == 0u) ? 1 : 0;
+    } else if (en_out_peak > 0.32f || en_bass_level > 0.50f || ui.turbo_ttl > 6u ||
+               (en_playing && proj.par[P_DRIVE] > 65)) {
+        steps = 2;
+    } else if (en_playing || en_out_peak > 0.08f || ui.turbo_ttl > 0u) {
+        steps = 1;
+    } else {
+        steps = ((ui.frame & 1u) == 0u) ? 1 : 0;
+    }
+
+    int bi, st;
     for (bi = 0; bi < 2; bi++) {
         bike_t *b = &ui.bike[bi];
         if (b->cooldown > 0) b->cooldown--;
         if (b->glow > 6) b->glow--;
-        int move = en_frozen ? ((ui.frame & 3u) == 0u) : (en_playing || b->glow > 8 || (ui.frame & 1u) == 0u);
-        if (!move) continue;
-        int16_t nx = (int16_t)(b->x + b->dx);
-        int16_t ny = (int16_t)(b->y + b->dy);
-        if (nx <= ARENA_X0 || nx >= ARENA_X1 || ny <= ARENA_Y0 || ny >= ARENA_Y1) {
-            bike_turn90(b);
-            nx = (int16_t)(b->x + b->dx);
-            ny = (int16_t)(b->y + b->dy);
-            if (nx < ARENA_X0) nx = ARENA_X0;
-            if (nx > ARENA_X1) nx = ARENA_X1;
-            if (ny < ARENA_Y0) ny = ARENA_Y0;
-            if (ny > ARENA_Y1) ny = ARENA_Y1;
+        for (st = 0; st < steps; st++) {
+            int16_t nx = (int16_t)(b->x + b->dx);
+            int16_t ny = (int16_t)(b->y + b->dy);
+            if (nx <= ARENA_X0 || nx >= ARENA_X1 || ny <= ARENA_Y0 || ny >= ARENA_Y1) {
+                bike_turn90(b);
+                nx = (int16_t)(b->x + b->dx);
+                ny = (int16_t)(b->y + b->dy);
+                if (nx < ARENA_X0) nx = ARENA_X0;
+                if (nx > ARENA_X1) nx = ARENA_X1;
+                if (ny < ARENA_Y0) ny = ARENA_Y0;
+                if (ny > ARENA_Y1) ny = ARENA_Y1;
+            }
+            b->x = nx; b->y = ny;
+            if (b->tn > 0) {
+                b->tx[b->tn - 1] = nx;
+                b->ty[b->tn - 1] = ny;
+            }
+            if (b->cooldown == 0 && (ui_rand() & 27u) == 0u)
+                bike_turn90(b);
         }
-        b->x = nx; b->y = ny;
-        if (b->tn > 0) {
-            b->tx[b->tn - 1] = nx;
-            b->ty[b->tn - 1] = ny;
-        }
-        if (b->cooldown == 0 && (ui_rand() & 27u) == 0u)
-            bike_turn90(b);
     }
 
     /* Near-crossing Derezzed Impact burst */
@@ -946,6 +1004,11 @@ static void bikes_step(void)
 
     if (ui.spark_ttl > 0) ui.spark_ttl--;
     if (ui.knob_ripple > 0) ui.knob_ripple--;
+    if (ui.turbo_ttl > 0) ui.turbo_ttl--;
+    if (ui.shock_ttl > 0) {
+        ui.shock_ttl--;
+        if (ui.shock_ttl == 0) ui.oct_pulse = 0;
+    }
     for (bi = 0; bi < NSHARDS; bi++) {
         if (ui.shard[bi].ttl > 0) {
             ui.shard[bi].x += ui.shard[bi].vx;
@@ -976,6 +1039,9 @@ static void set_scene(int i)
     spawn_burst(120, 88, 0);
     ui.bike[0].glow = 16;
     ui.bike[1].glow = 16;
+    ui.turbo_ttl = 20;
+    ui.shock_ttl = 16;
+    ui.shock_dir = 1;
     say("SCENE", scene_name(proj.scene));
     mark_dirty();
 }
@@ -990,6 +1056,10 @@ static void button(int b)
         int next = !en_playing;
         if (next) {
             en_seed(plat_ms());
+            ui.turbo_ttl = 24;
+            ui.shock_ttl = 14;
+            ui.shock_dir = 1;
+            spawn_burst(120, 92, 0);
             say("LIGHT PULSE", "ACTIVE");
         } else {
             say("GRID", "STANDBY");
@@ -1003,17 +1073,27 @@ static void button(int b)
         say("FREEZE", next ? "ENGAGED" : "OFF");
         en_freeze(next);
         midi_tx_cc(EN_CC_FREEZE, next ? 127u : 0u);
+        ui.shock_ttl = 18;
+        ui.shock_dir = -1;
         spawn_burst(120, 84, 1);
         ui.bike[1].glow = 16;
         break;
     }
     case B_SEL:
         knob_set(P_CHORDMODE, !proj.par[P_CHORDMODE]);
+        ui.bike[0].glow = 16;
+        ui.bike[1].glow = 16;
+        ui.shock_ttl = 10;
         say("KEYS", proj.par[P_CHORDMODE] ? "SMART CHORD" : "POLY");
         break;
     case B_EDIT:
         en_next();
         midi_tx_cc(EN_CC_NEXT, 127u);
+        bike_turn90(&ui.bike[0]);
+        bike_turn90(&ui.bike[1]);
+        ui.turbo_ttl = 18;
+        ui.shock_ttl = 12;
+        ui.shock_dir = 1;
         spawn_burst(ui.bike[0].x, ui.bike[0].y, 0);
         ui.bike[0].glow = 16;
         ui.bike[1].glow = 16;
@@ -1022,6 +1102,10 @@ static void button(int b)
     case B_OCTDN:
     case B_OCTUP:
         knob_set(P_OCT, proj.par[P_OCT] + (b == B_OCTUP ? 1 : -1));
+        ui.oct_pulse = (uint8_t)(b == B_OCTUP ? 1 : 2);
+        ui.shock_ttl = 12;
+        ui.shock_dir = (int8_t)(b == B_OCTUP ? 1 : -1);
+        bike_steer_y(&ui.bike[0], (int16_t)(b == B_OCTUP ? ARENA_Y0 + 8 : ARENA_Y1 - 8));
         {
             char t[10];
             en_param_text(P_OCT, proj.par[P_OCT], t);
@@ -1102,6 +1186,11 @@ static void midi_in(void)
                 if (d2 < NVIEWS) {
                     skip_splash();
                     set_view((int)d2);
+                }
+            } else if (d1 == EN_CC_SCENE) {
+                if (d2 < NSCENES) {
+                    skip_splash();
+                    set_scene((int)d2);
                 }
             } else {
                 int p = en_cc_to_param((int)d1);
@@ -1350,8 +1439,10 @@ static void draw_grid_arena(void)
 {
     int i;
     int frz = en_frozen;
+    int gboost = (int)(en_bass_level * 10.0f + en_arp_glow * 10.0f + (float)ui.knob_ripple * 0.6f);
+    if (gboost > 16) gboost = 16;
     uint16_t grid_c = frz ? mix16(K_GRID, K_CLU_HALO, 9) :
-                      mix16(K_GRID, K_GRID_HI, (int)(en_arp_glow * 12.0f) + (ui.knob_ripple > 0 ? 6 : 0));
+                      mix16(K_GRID, K_GRID_HI, gboost);
 
     /* 1. Atmospheric Midnight-to-Horizon Sky Gradient (y = 0..45) */
     for (i = 0; i < 46; i += 2) {
@@ -1373,8 +1464,8 @@ static void draw_grid_arena(void)
         cv_rect(188, 28, 12, 18, bldg);
         cv_rect(202, 16, 12, 30, bldg); cv_rect(207, 19, 2, 24, win);
         cv_rect(216, 24, 14, 22, bldg); cv_rect(222, 27, 2, 16, win);
-        /* Iconic Portal Beam shooting upward from vanishing center on chords/sparks */
-        int beam_i = (int)(en_pad_level * 8.0f + en_spark_glow * 8.0f);
+        /* Iconic Portal Beam shooting upward from vanishing center on chords/sparks/turbo */
+        int beam_i = (int)(en_pad_level * 8.0f + en_spark_glow * 8.0f + (ui.turbo_ttl > 0 ? 5.0f : 0.0f) + (ui.oct_pulse > 0 ? 6.0f : 0.0f));
         if (beam_i > 16) beam_i = 16;
         if (beam_i > 2) {
             uint16_t bc1 = mix16(K_SKY_MID, frz ? K_CLU_HALO : K_CYAN_BLOOM, beam_i);
@@ -1456,6 +1547,18 @@ static void draw_grid_arena(void)
                 uint16_t lc = mix16(K_GRID_DIM, grid_c, 4 + (int)(z * 12.0f));
                 cv_rect(0, y, 240, 1, lc);
             }
+        }
+    }
+
+    /* Expanding horizontal neon shockwave scanline on knobs/buttons/octaves */
+    if (ui.shock_ttl > 0) {
+        int32_t prog = 16 - (int32_t)ui.shock_ttl;
+        int32_t sy = (ui.oct_pulse == 1) ? (MAIN_H - 1 - (prog * 92) / 16) : (48 + (prog * 92) / 16);
+        if (sy >= 48 && sy < MAIN_H - 1) {
+            uint16_t sw_c = (frz || ui.shock_dir < 0) ? K_CLU : K_CYAN;
+            uint16_t sw_h = (frz || ui.shock_dir < 0) ? K_CLU_HOT : K_CYAN_HOT;
+            cv_rect(0, sy - 1, 240, 3, sw_c);
+            cv_rect(0, sy, 240, 1, sw_h);
         }
     }
 

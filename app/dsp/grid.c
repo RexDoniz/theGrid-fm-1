@@ -315,6 +315,8 @@ volatile uint32_t en_bars;
 volatile uint32_t en_pulse_cnt;
 volatile uint32_t en_bass_cnt;
 volatile uint32_t en_spark_cnt;
+volatile uint32_t en_key_cnt;
+volatile uint8_t en_last_key;
 volatile float en_pad_level;
 volatile float en_bass_level;
 volatile float en_arp_glow;
@@ -743,8 +745,14 @@ static void update_scale(void)
     }
 }
 
+static inline int floor_div12(int x)
+{
+    return (x >= 0) ? (x / 12) : ((x - 11) / 12);
+}
+
 /* Build a cinematic 4-voice TRON voicing with selectable flavor (triad, add9/sus2, 7th, open 5th+9th) */
-static void build_degree_chord(int deg, int flavor, int base_oct_midi, uint8_t out[EN_NPAD], uint8_t *out_root_pc)
+static void build_degree_chord(int deg, int flavor, int base_oct_midi, int clamp_lo, int clamp_hi,
+                               uint8_t out[EN_NPAD], uint8_t *out_root_pc)
 {
     int root_pc = par[P_ROOT];
     int d0 = ((deg % scale_n) + scale_n) % scale_n;
@@ -759,11 +767,12 @@ static void build_degree_chord(int deg, int flavor, int base_oct_midi, uint8_t o
     int n9 = base_oct_midi + 12 + scale_steps[d1] + (d1 < d0 ? 12 : 0);
     int n7 = base_oct_midi + 12 + scale_steps[d6] + (d6 < d0 ? 12 : 0);
 
-    while (n0 < 48) { n0 += 12; n5 += 12; n3 += 12; n9 += 12; n7 += 12; }
-    while (n0 > 60) { n0 -= 12; n5 -= 12; n3 -= 12; n9 -= 12; n7 -= 12; }
-    while (n3 > 76) n3 -= 12;
-    while (n9 > 79) n9 -= 12;
-    while (n7 > 79) n7 -= 12;
+    while (n0 < clamp_lo) { n0 += 12; n5 += 12; n3 += 12; n9 += 12; n7 += 12; }
+    while (n0 > clamp_hi) { n0 -= 12; n5 -= 12; n3 -= 12; n9 -= 12; n7 -= 12; }
+    while (n5 > 94) n5 -= 12;
+    while (n3 > 96) n3 -= 12;
+    while (n9 > 96) n9 -= 12;
+    while (n7 > 96) n7 -= 12;
 
     out[0] = (uint8_t)n0;
     out[1] = (uint8_t)n5;
@@ -774,11 +783,11 @@ static void build_degree_chord(int deg, int flavor, int base_oct_midi, uint8_t o
         out[2] = (uint8_t)n3;
         out[3] = (uint8_t)n7;
     } else if (flavor == 3) { /* monumental open 5th + oct + 9th (Solar Sailer / Outlands!) */
-        out[2] = (uint8_t)(n0 + 12);
+        out[2] = (uint8_t)(n0 + 12 <= 96 ? n0 + 12 : n0);
         out[3] = (uint8_t)n9;
     } else {                  /* classic brass triad + octave */
         out[2] = (uint8_t)n3;
-        out[3] = (uint8_t)(n0 + 12);
+        out[3] = (uint8_t)(n0 + 12 <= 96 ? n0 + 12 : n0);
     }
     *out_root_pc = (uint8_t)((root_pc + scale_steps[d0]) % 12);
 }
@@ -786,8 +795,8 @@ static void build_degree_chord(int deg, int flavor, int base_oct_midi, uint8_t o
 static void trigger_bass(uint8_t midi_note, int retrigger)
 {
     int bn = (int)midi_note;
-    while (bn > 47) bn -= 12;
-    while (bn < 31) bn += 12;
+    while (bn > 55) bn -= 12;
+    while (bn < 28) bn += 12;
     bass.note = (uint8_t)bn;
     bass.freq_t = m2f((float)bn);
     if (bass.freq <= 1.0f || !bass.gate)
@@ -848,7 +857,7 @@ static void advance_auto_chord(int gate_on)
     int flv = SCENES[cur_scene].flavor[idx];
     int base = 48 + par[P_ROOT];
     int pedal = SCENES[cur_scene].pedal_bass && (idx != 6); /* lift pedal on climax chord 6! */
-    build_degree_chord(deg, flv, base, notes, &rpc);
+    build_degree_chord(deg, flv, base, 48, 60, notes, &rpc);
     apply_chord_to_pad(notes, rpc, 1, pedal, gate_on);
     /* Drop an ethereal crystal spark on chord changes only when actively playing */
     if (gate_on && SCENES[cur_scene].spark_prob >= 40 && par[P_SHIMMER] > 20)
@@ -889,6 +898,8 @@ static void handle_note_on(int note, int vel)
         held_notes[held_cnt++] = (uint8_t)note;
     user_override = 1;
     user_idle_steps = 0;
+    en_last_key = (uint8_t)note;
+    en_key_cnt++;
     en_pulse_cnt++;
 
     if (par[P_CHORDMODE]) {
@@ -897,13 +908,13 @@ static void handle_note_on(int note, int vel)
         for (i = 0; i < scale_n; i++) {
             int d = rel - scale_steps[i];
             if (d < 0) d = -d;
+            if (d > 6) d = 12 - d;
             if (d < best_d) { best_d = d; best_deg = i; }
         }
-        int base_oct = ((note - par[P_ROOT]) / 12) * 12 + par[P_ROOT];
-        if (base_oct < 48) base_oct = 48 + par[P_ROOT];
+        int base_oct = floor_div12(note - par[P_ROOT]) * 12 + par[P_ROOT];
         uint8_t notes[EN_NPAD];
         uint8_t rpc;
-        build_degree_chord(best_deg, (best_deg & 1) ? 1 : 2, base_oct, notes, &rpc);
+        build_degree_chord(best_deg, (best_deg & 1) ? 1 : 2, base_oct, 36, 79, notes, &rpc);
         apply_chord_to_pad(notes, rpc, 1, 0, 1);
         if (par[P_SHIMMER] > 35)
             trigger_spark(notes[3] + 12);
@@ -1106,7 +1117,7 @@ static void step_sixteenth(void)
 
 static void clock_pulse(void)
 {
-    if (par[P_MIDI]) en_midi_out(0xF8u, 0, 0);
+    if (par[P_MIDI] && !en_ext) en_midi_out(0xF8u, 0, 0);
     if (clk_ticks % 6u == 0u) step_sixteenth();
     clk_ticks++;
 }
@@ -1263,7 +1274,8 @@ void en_init(void)
     qr = qw = 0;
     en_playing = en_frozen = en_ext = 0;
     en_arp_step = en_arp_note = 0;
-    en_bars = en_pulse_cnt = en_bass_cnt = en_spark_cnt = 0;
+    en_bars = en_pulse_cnt = en_bass_cnt = en_spark_cnt = en_key_cnt = 0;
+    en_last_key = 0;
     en_pad_level = en_bass_level = en_arp_glow = en_spark_glow = en_out_peak = 0.0f;
     for (i = 0; i < 12; i++) en_spec[i] = 0.0f;
     held_cnt = 0;

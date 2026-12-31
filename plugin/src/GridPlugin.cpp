@@ -500,6 +500,11 @@ void GridPlugin::handleMidiEvent(const MidiEvent& ev)
                 en_next();
         } else if (d1 == EN_CC_VIEW) {
             /* UI page mirror reserved for hardware/web emulator */
+        } else if (d1 == EN_CC_SCENE) {
+            if (d2 < EN_NSCENES) {
+                applyScene(static_cast<int>(d2), true, true);
+                ++fParamRev;
+            }
         } else {
             const int p = en_cc_to_param(static_cast<int>(d1));
             if (p >= 0 && p < P_NPARAMS && p != P_OCT) {

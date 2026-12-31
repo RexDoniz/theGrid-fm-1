@@ -46,6 +46,9 @@ public:
     Star  star[kNStars];
     float sparkX = 0.0f, sparkY = 0.0f, sparkTtl = 0.0f;
     float knobRipple = 0.0f;
+    float shockWave  = 0.0f;
+    bool  shockAmber = false;
+    float turbo      = 0.0f;
 
     LightCyclesViz() noexcept { reset(); }
 
@@ -78,17 +81,52 @@ public:
 
     void triggerKnobRipple() noexcept { knobRipple = 1.0f; }
 
-    void step(uint32_t pulseCnt, uint32_t bassCnt, uint32_t sparkCnt, bool playing, bool frozen) noexcept
+    void triggerKnobAction(int dir, bool amber = false) noexcept
+    {
+        knobRipple = 1.0f;
+        shockWave  = 1.0f;
+        shockAmber = amber;
+        turbo      = 0.85f;
+        turnDir(bike[1], dir >= 0 ? 1 : -1);
+    }
+
+    void triggerButtonAction(bool amber, bool bothTurn) noexcept
+    {
+        shockWave  = 1.0f;
+        shockAmber = amber;
+        turbo      = 1.0f;
+        bike[0].glow = 1.0f;
+        bike[1].glow = 1.0f;
+        if (bothTurn) {
+            turn90(bike[0]);
+            turn90(bike[1]);
+            triggerBurst(bike[0].x, bike[0].y, amber);
+        }
+    }
+
+    void step(uint32_t pulseCnt, uint32_t bassCnt, uint32_t sparkCnt,
+              uint32_t keyCnt, uint8_t lastKey,
+              float outPeak, float bassLevel, float arpGlow, float driveNorm,
+              bool playing, bool frozen) noexcept
     {
         const bool pulseEvt = (pulseCnt != fLastPulse);
         const bool bassEvt  = (bassCnt  != fLastBass);
         const bool sparkEvt = (sparkCnt != fLastSpark);
+        const bool keyEvt   = (keyCnt   != fLastKey);
         fLastPulse = pulseCnt;
         fLastBass  = bassCnt;
         fLastSpark = sparkCnt;
+        fLastKey   = keyCnt;
         ++fFrame;
 
-        if (pulseEvt) {
+        if (keyEvt) {
+            const float kn = clampf(static_cast<float>(lastKey), 36.0f, 84.0f);
+            const float targetY = (kY1 - 8.0f) - ((kn - 36.0f) / 48.0f) * (kY1 - kY0 - 16.0f);
+            steerY(bike[0], targetY);
+            turbo = 1.0f;
+            if (sparkTtl <= 2.0f)
+                triggerBurst(bike[0].x, bike[0].y, false);
+        } else if (pulseEvt) {
             bike[0].glow = 1.0f;
             if (bike[0].cooldown <= 0) turn90(bike[0]);
         }
@@ -103,11 +141,14 @@ public:
             star[idx].ttl = 34.0f;
         }
 
-        const float speedScale = frozen ? 0.25f : (playing ? 1.0f : 0.42f);
+        const float speedScale = frozen
+            ? 0.22f
+            : clampf((playing ? 0.85f : 0.36f) + outPeak * 0.95f + bassLevel * 0.55f +
+                     arpGlow * 0.45f + driveNorm * 0.35f + turbo * 0.75f, 0.32f, 2.25f);
         for (int bi = 0; bi < 2; ++bi) {
             Bike& b = bike[bi];
             if (b.cooldown > 0) --b.cooldown;
-            b.glow = b.glow * 0.92f + 0.36f * 0.08f;
+            b.glow = b.glow * 0.90f + clampf(0.32f + outPeak * 0.65f, 0.32f, 1.0f) * 0.10f;
 
             float nx = b.x + b.dx * speedScale;
             float ny = b.y + b.dy * speedScale;
@@ -133,7 +174,9 @@ public:
         }
 
         if (sparkTtl > 0.0f) sparkTtl = (sparkTtl > 1.0f) ? (sparkTtl - 1.0f) : 0.0f;
-        if (knobRipple > 0.0f) knobRipple = (knobRipple > 0.06f) ? (knobRipple - 0.06f) : 0.0f;
+        if (knobRipple > 0.0f) knobRipple = (knobRipple > 0.055f) ? (knobRipple - 0.055f) : 0.0f;
+        if (shockWave > 0.0f) shockWave = (shockWave > 0.048f) ? (shockWave - 0.048f) : 0.0f;
+        if (turbo > 0.0f) turbo = (turbo > 0.042f) ? (turbo - 0.042f) : 0.0f;
 
         for (int i = 0; i < kNShards; ++i) {
             if (shard[i].ttl > 0.0f) {
@@ -200,9 +243,33 @@ private:
         b.cooldown = 6;
     }
 
+    void steerY(Bike& b, float targetY) noexcept
+    {
+        b.dx = 0.0f;
+        b.dy = (targetY < b.y) ? -kStep : kStep;
+        pushTrail(b, b.x, b.y);
+        b.cooldown = 4;
+        b.glow = 1.0f;
+    }
+
+    void turnDir(Bike& b, int dir) noexcept
+    {
+        float ndx = dir > 0 ? -b.dy : b.dy;
+        float ndy = dir > 0 ? b.dx : -b.dx;
+        if (std::fabs(ndx) < 0.1f && std::fabs(ndy) < 0.1f) { ndx = kStep; ndy = 0.0f; }
+        if (b.x + ndx <= kX0 || b.x + ndx >= kX1) ndx = -ndx;
+        if (b.y + ndy <= kY0 || b.y + ndy >= kY1) ndy = -ndy;
+        b.dx = ndx;
+        b.dy = ndy;
+        pushTrail(b, b.x, b.y);
+        b.cooldown = 4;
+        b.glow = 1.0f;
+    }
+
     uint32_t fRng       = 0x54524F4Eu;
     uint32_t fLastPulse = 0u;
     uint32_t fLastBass  = 0u;
     uint32_t fLastSpark = 0u;
+    uint32_t fLastKey   = 0u;
     uint32_t fFrame     = 0u;
 };

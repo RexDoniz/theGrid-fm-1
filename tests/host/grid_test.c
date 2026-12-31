@@ -203,7 +203,7 @@ int main(void)
                 return 1;
             }
             if (cc == 64 || cc == EN_CC_PLAY || cc == EN_CC_FREEZE || cc == EN_CC_NEXT ||
-                cc == EN_CC_VIEW || cc == 120 || cc == 123) {
+                cc == EN_CC_VIEW || cc == EN_CC_SCENE || cc == 120 || cc == 123) {
                 fprintf(stderr, "FAIL: param %d collides with reserved CC %d\n", p, cc);
                 return 1;
             }
@@ -229,6 +229,37 @@ int main(void)
             mapped++;
         }
         printf("midi cc map          %d params lossless OK\n", mapped);
+    }
+
+    /* 9. Smart Chord true octave shifting across 4 octaves (D2 -> D3 -> D4 -> D5) */
+    {
+        int16_t sc_par[P_NPARAMS];
+        uint16_t sc_pool = 0;
+        const int notes_in[4] = {38, 50, 62, 74};
+        en_scene(0, sc_par, &sc_pool); /* 01 THE GRID: D Minor */
+        for (int p = 0; p < P_NPARAMS; p++) en_set(p, sc_par[p]);
+        en_pool(sc_pool);
+        en_scene_load(0);
+        en_set(P_CHORDMODE, 1);
+        uint32_t prev_k = en_key_cnt;
+        for (int i = 0; i < 4; i++) {
+            int32_t dummy[256 * 2];
+            en_note_on(notes_in[i], 110);
+            en_render(dummy, 256, 4096);
+            if (en_chord[0] != (uint8_t)notes_in[i]) {
+                fprintf(stderr, "FAIL: Smart Chord octave expected root %d got %d\n",
+                        notes_in[i], en_chord[0]);
+                return 1;
+            }
+            if (en_key_cnt <= prev_k) {
+                fprintf(stderr, "FAIL: en_key_cnt did not increment for note %d\n", notes_in[i]);
+                return 1;
+            }
+            prev_k = en_key_cnt;
+            en_note_off(notes_in[i]);
+        }
+        en_panic();
+        printf("smart chord octaves  38->50->62->74 OK\n");
     }
 
     printf("grid_test passed (midi_out=%u)\n", midi_count);
