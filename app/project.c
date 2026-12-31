@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* THE GRID project storage (8 scenes + global Tune/MIDI/Octave/LEDs). */
+/* THE GRID project storage (24 scenes across 3 banks + global Tune/MIDI/Octave/LEDs). */
+_Static_assert(sizeof(project_t) <= PLAT_STORE_MAX, "project_t exceeds PLAT_STORE_MAX");
 project_t proj;
 
 const char *scene_name(int i) { return en_scene_name(i); }
@@ -72,7 +73,7 @@ static int project_valid(void)
     return 1;
 }
 
-/* Legacy v1 flash layout (8 scenes) for automatic zero-loss migration to v2 (16 scenes). */
+/* Legacy v1 (8 scenes) & v2 (16 scenes) flash layouts for zero-loss migration to v3 (24 scenes). */
 typedef struct {
     uint32_t magic, format;
     int16_t par[P_NPARAMS];
@@ -83,6 +84,17 @@ typedef struct {
     slot_t slot[8];
     uint8_t rsv[16];
 } project_v1_t;
+
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[P_NPARAMS];
+    uint16_t pool;
+    uint8_t leds;
+    uint8_t scene;
+    uint8_t rsv0[2];
+    slot_t slot[16];
+    uint8_t rsv[16];
+} project_v2_t;
 
 static int project_v1_valid(const project_v1_t *v1)
 {
@@ -97,6 +109,19 @@ static int project_v1_valid(const project_v1_t *v1)
     return 1;
 }
 
+static int project_v2_valid(const project_v2_t *v2)
+{
+    int i;
+    if (v2->magic != PROJ_MAGIC || v2->format != 2u || v2->scene >= 16)
+        return 0;
+    if (!pool_ok(v2->pool) || !pars_ok(v2->par))
+        return 0;
+    for (i = 0; i < 16; i++)
+        if (!pool_ok(v2->slot[i].pool) || !pars_ok(v2->slot[i].par))
+            return 0;
+    return 1;
+}
+
 int project_load(void)
 {
     static project_t buf;
@@ -106,6 +131,20 @@ int project_load(void)
     proj = buf;
     if (n >= 8 && project_valid())
         return 0;
+    if (n >= (int)sizeof(project_v2_t)) {
+        project_v2_t v2;
+        memcpy(&v2, &buf, sizeof v2);
+        if (project_v2_valid(&v2)) {
+            project_defaults();
+            for (i = 0; i < 16; i++)
+                proj.slot[i] = v2.slot[i];
+            memcpy(proj.par, v2.par, sizeof v2.par);
+            proj.pool = v2.pool;
+            proj.leds = v2.leds;
+            proj.scene = v2.scene;
+            return 0;
+        }
+    }
     if (n >= (int)sizeof(project_v1_t)) {
         project_v1_t v1;
         memcpy(&v1, &buf, sizeof v1);

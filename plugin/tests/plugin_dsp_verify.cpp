@@ -205,15 +205,15 @@ int main()
         std::printf("ok  Smart Chord true octaves (38->50->62->74)\n");
     }
 
-    /* 7. Dual theme bank verification (01-08 Legacy, 09-16 Ares) */
+    /* 7. Three-era TRON trilogy bank verification (01-08 Legacy, 09-16 Ares, 17-24 TRON 1982) */
     for (int sc = 0; sc < EN_NSCENES; ++sc) {
-        const int want = (sc >= 8) ? 1 : 0;
+        const int want = (sc < 8) ? 0 : (sc < 16 ? 1 : 2);
         if (en_scene_theme(sc) != want) {
             std::fprintf(stderr, "FAIL: en_scene_theme(%d) expected %d got %d\n", sc, want, en_scene_theme(sc));
             return 1;
         }
     }
-    std::printf("ok  dual scene banks (%d scenes: Legacy 01-08, Ares 09-16)\n", EN_NSCENES);
+    std::printf("ok  3 scene banks (%d scenes: Legacy 01-08, Ares 09-16, TRON '82 17-24)\n", EN_NSCENES);
 
     GridBridge::MidiPacket pkt;
     while (GridBridge::popMidiOut(pkt)) {}

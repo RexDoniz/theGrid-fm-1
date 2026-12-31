@@ -58,6 +58,11 @@ struct Telemetry {
     uint32_t keyCnt;
     uint8_t  lastKey;
     uint8_t  driveParam;
+    uint8_t  activeView;
+    uint8_t  viewLinked;
+    uint32_t viewRev;
+    uint8_t  liveNotes[16];
+    int8_t   hwOctave;
 };
 
 /* Single-engine atomic ownership (app/dsp/grid.c uses static globals for FM-1 RAM parity). */
@@ -76,7 +81,9 @@ bool popMidiOut(MidiPacket& out);
 /* Lock-free telemetry snapshot (written by audio thread, read by UI thread). */
 void publishTelemetry(uint8_t activeScene, uint8_t chordMode, uint8_t rootPc, uint8_t scaleIdx,
                       uint8_t hostSync, int16_t tempo, bool hasMulti,
-                      const int16_t* par, uint8_t playParam, uint8_t freezeParam, uint32_t paramRev);
+                      const int16_t* par, uint8_t playParam, uint8_t freezeParam, uint32_t paramRev,
+                      uint8_t activeView = 0, uint8_t viewLinked = 0, uint32_t viewRev = 0,
+                      const uint8_t* liveNotes = nullptr, int8_t hwOctave = 0);
 void readTelemetry(Telemetry& out);
 
 } // namespace GridBridge

@@ -71,8 +71,8 @@ def main() -> int:
         errors.append("Missing #define EN_NSCENES in app/dsp/grid.h")
     else:
         nscenes = int(m_sc.group(1))
-        if nscenes != 16:
-            warnings.append(f"EN_NSCENES is {nscenes} (expected 16 in bank layout)")
+        if nscenes != 24:
+            warnings.append(f"EN_NSCENES is {nscenes} (expected 24 in 3-bank layout)")
 
     # 3. Check forbidden double / math.h in app/dsp/grid.c
     if re.search(r"\bdouble\b", grid_c_text):

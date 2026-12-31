@@ -137,7 +137,7 @@ static const struct {
     uint8_t introspective;
     uint8_t pedal_bass;
     uint8_t spark_prob;
-    uint8_t ares;            /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares / NIN (Laser Red/Steel) */
+    uint8_t theme;           /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares / NIN (Laser Red/Steel), 2 = TRON 1982 (8-Bit Blue/Yellow) */
 } SCENES[EN_NSCENES] = {
     /* ============================ BANK 1: TRON: LEGACY (01-08) ============================ */
     /* 01 THE GRID: Iconic majestic D minor CS-80 brass opening with deep pedal & slow rising tension */
@@ -206,10 +206,44 @@ static const struct {
     {"RED SUNRISE",
      {72, 68, 86, 76,  92, 60, 88, 0,  2, 54, 72,  82, 64, 34, 52,   98,  0, 3, 1,  78, 58, 1, 84,  0, 1, 0},
      {0, 5, 3, 6,  0, 5, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 0, 0, 78, 1},
+
+    /* =================== BANK 3: TRON (1982) / 8-BIT & WENDY CARLOS (17-24) =================== */
+    /* 17 FLYNN ARCADE: Bright 8-bit main theme, 25% pulse arp, bouncy NES triangle bass */
+    {"FLYNN ARCADE",
+     {68, 86, 48, 44,  72, 22, 46, 0,  2, 44, 82,  80, 42, 16, 48,  112,  2, 0, 1,  36, 48, 1, 36,  0, 1, 0},
+     {0, 5, 3, 4,  0, 2, 5, 4}, {0, 1, 0, 0,  0, 2, 1, 0}, 0, 0, 52, 2},
+    /* 18 LIGHT CYCLE 82: High-speed 138 BPM arcade chase, razor 12.5% pulse & 90-degree blips */
+    {"LIGHT CYCLE 82",
+     {80, 94, 36, 52,  64, 14, 34, 0,  5, 32, 92,  88, 68, 12, 66,  138,  4, 2, 1,  28, 42, 0, 24,  0, 1, 0},
+     {0, 1, 0, 6,  5, 1, 4, 0}, {3, 0, 3, 0,  3, 1, 0, 3}, 0, 0, 38, 2},
+    /* 19 SPACE PARANOID: Flynn's arcade cabinet, punchy square lead & laser spark hits */
+    {"SPACE PARANOID",
+     {74, 90, 40, 48,  68, 18, 40, 0,  4, 38, 88,  84, 58, 18, 60,  128,  9, 0, 1,  32, 52, 0, 30,  0, 1, 0},
+     {0, 6, 5, 4,  0, 3, 6, 4}, {0, 0, 3, 0,  0, 1, 2, 0}, 0, 0, 46, 2},
+    /* 20 MCP TOWER: Authoritarian Master Control Program drone, dark Wendy Carlos organ pulse */
+    {"MCP TOWER",
+     {36, 54, 66, 62,  88, 58, 78, 0,  1, 58, 52,  92, 64, 52, 38,   82,  0, 3, 1,  52, 46, 2, 42,  0, 1, 0},
+     {0, 0, 5, 4,  0, 6, 3, 4}, {3, 2, 3, 0,  3, 1, 2, 3}, 0, 1, 44, 2},
+    /* 21 RECOGNIZER 82: Colossal geometric machinery, heavy 8-bit square sub & ominous pulse */
+    {"RECOGNIZER 82",
+     {44, 74, 58, 56,  80, 42, 62, 0,  3, 46, 66,  94, 72, 36, 54,   92,  5, 0, 1,  44, 54, 2, 32,  0, 1, 0},
+     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 0, 3, 2,  3, 1, 0, 3}, 0, 1, 36, 2},
+    /* 22 SOLAR SAILER 82: Crystalline 1982 digital synth journey & high binary bit chimes */
+    {"SOLAR SAILER 82",
+     {54, 48, 82, 64,  86, 72, 86, 1,  0, 66, 68,  64, 22, 54, 24,   74,  3, 4, 1,  68, 60, 3, 78,  0, 1, 0},
+     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 3,  2, 1, 2, 1}, 1, 1, 92, 2},
+    /* 23 BIT YES NO: Staccato binary blips, short rhythmic gate & chirping arcade octaves */
+    {"BIT YES NO",
+     {70, 92, 44, 36,  58, 16, 38, 1,  3, 26, 94,  76, 36, 14, 52,  120,  7, 1, 1,  34, 58, 1, 64,  0, 1, 0},
+     {0, 3, 4, 0,  6, 3, 5, 0}, {0, 1, 2, 0,  1, 0, 2, 1}, 0, 0, 86, 2},
+    /* 24 ENCOM 1982: Retro-epic 1982 Moog organ climax crowned with cascading 8-bit arps */
+    {"ENCOM 1982",
+     {76, 78, 70, 60,  90, 48, 74, 0,  2, 50, 78,  80, 40, 26, 44,  106,  2, 4, 1,  62, 52, 1, 68,  0, 1, 0},
+     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 78, 2},
 };
 
 const char *en_scene_name(int i) { return SCENES[(unsigned)i < EN_NSCENES ? i : 0].name; }
-int en_scene_theme(int i) { return (int)SCENES[(unsigned)i < EN_NSCENES ? i : 0].ares; }
+int en_scene_theme(int i) { return (int)SCENES[(unsigned)i < EN_NSCENES ? i : 0].theme; }
 
 void en_scene(int i, int16_t *par, uint16_t *pool)
 {
@@ -704,7 +738,13 @@ static inline void reverb_step(float in, float *ol, float *or_)
         pl_lfo_s = fm_clampf(s, -1.0f, 1.0f);
         pl_lfo_c = fm_clampf(c, -1.0f, 1.0f);
     }
-    damp = en_frozen ? 0.92f : (SCENES[cur_scene].ares ? (0.24f + 0.34f * sm_shim) : (0.34f + 0.46f * sm_shim));
+    {
+        int th = SCENES[cur_scene].theme;
+        damp = en_frozen ? 0.92f :
+               (th == 1 ? (0.24f + 0.34f * sm_shim) :
+               (th == 2 ? (0.44f + 0.40f * sm_shim) :
+                          (0.34f + 0.46f * sm_shim)));
+    }
     a = allpass_mod(&dl[L_APL], (float)DS(672) + (float)EXC * pl_lfo_s, x + pl_decay * fb_l, -0.7f);
     push(&dl[L_D1L], a);
     b = tap(&dl[L_D1L], DS(4453));
@@ -753,10 +793,10 @@ static void fx_clear(void)
 /* ------------------------------------------- Data Sparks (crystal FM) --- */
 static void trigger_spark(int midi_note)
 {
-    int ares = SCENES[cur_scene].ares;
+    int th = SCENES[cur_scene].theme;
     spark_v_t *v = &spk[spk_rr];
     spk_rr = (spk_rr + 1) % NSPK;
-    if (ares) {
+    if (th == 1) {
         while (midi_note < 60) midi_note += 12;
         while (midi_note > 84) midi_note -= 12;
     } else {
@@ -767,9 +807,11 @@ static void trigger_spark(int midi_note)
     v->ph_c = 0.0f;
     v->ph_m = 0.0f;
     v->dt_c = f * (1.0f / EN_SR);
-    /* Legacy: glassy celesta/bell (2.0 / 3.005); Ares/NIN: haunting iron/metallic inharmonics */
-    if (ares)
+    /* Legacy: glassy celesta/bell (2.0 / 3.005); Ares/NIN: iron inharmonics; 1982: binary octave blips */
+    if (th == 1)
         v->dt_m = v->dt_c * ((frand() > 0.45f) ? 1.414f : 2.756f);
+    else if (th == 2)
+        v->dt_m = v->dt_c * ((frand() > 0.50f) ? 2.0f : 4.0f);
     else
         v->dt_m = v->dt_c * ((frand() > 0.45f) ? 2.0f : 3.005f);
     if (v->dt_m > 0.45f) v->dt_m = 0.45f;
@@ -1486,7 +1528,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     float pump_gain = 1.0f - pump_depth * (1.0f - pump_curve);
     en_pump_val = pump_gain;
 
-    pl_decay_t = 0.58f + 0.34f * (0.4f * sm_rev + 0.6f * sm_shim);
+    pl_decay_t = (0.58f + 0.34f * (0.4f * sm_rev + 0.6f * sm_shim)) * (SCENES[cur_scene].theme == 2 ? 0.90f : 1.0f);
     pl_decay += ((en_frozen ? 0.9994f : pl_decay_t) - pl_decay) * 0.018f;
     pl_dd2 = fm_clampf(pl_decay + 0.14f, 0.25f, 0.52f);
     rev_in_gain += ((en_frozen ? 0.0f : 1.0f) - rev_in_gain) * 0.035f;
@@ -1503,7 +1545,10 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     float fbloom_c = 1.0f - fm_expf(-1.0f / ((0.08f + att_s * 0.95f) * EN_SR));
     float det_spread = 0.0014f + 0.0120f * sm_detune * sm_detune;
     int is_strings = par[P_PADCOLOR] != 0;
-    int ares = SCENES[cur_scene].ares;
+    int th = SCENES[cur_scene].theme;
+    int ares = (th == 1);
+    int is_82 = (th == 2);
+    float pad_qmix = is_82 ? (0.22f + 0.38f * ((float)par[P_DRIVE] * 0.01f)) : 0.0f;
     float pad_grit = ares ? (0.25f + 0.75f * ((float)par[P_DRIVE] * 0.01f)) : 0.0f;
     float pad_grit_g = 1.0f + 1.35f * pad_grit;
     float pad_grit_dc = ares ? fm_tanhf(0.14f * pad_grit * pad_grit_g) : 0.0f;
@@ -1568,6 +1613,11 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
 
             raw = (s0 * 0.44f + s1 * 0.32f + s2 * 0.32f);
+            if (is_82) {
+                float p25 = (ph0 < 0.25f ? 0.85f : -0.85f) + poly_blep(ph0, dt0)
+                          - poly_blep(ph0 < 0.25f ? ph0 + 0.75f : ph0 - 0.25f, dt0);
+                raw = raw * 0.48f + p25 * 0.52f;
+            }
             st_bias = (s1 - s2) * 0.16f * sm_detune; /* stereo supersaw width! */
             if (is_strings) {
                 float so = (2.0f * pho - 1.0f) - poly_blep(pho, dto);
@@ -1583,6 +1633,10 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             if (ares) {
                 /* DC-balanced asymmetric tape/diode grit for TRON: Ares industrial warmth */
                 flt = (fm_tanhf((flt + 0.14f * pad_grit) * pad_grit_g) - pad_grit_dc) * 0.78f;
+            } else if (is_82) {
+                /* Gentle 5-bit staircase quantization for 1982 Wendy Carlos / Crumar GDS character */
+                float q = fm_floorf(flt * 14.0f + 0.5f) * (1.0f / 14.0f);
+                flt = flt * (1.0f - pad_qmix) + q * pad_qmix;
             }
             sig = flt * env * pump_gain;
             padl[j] += (sig + st_bias * env * 0.35f) * gl;
@@ -1619,9 +1673,17 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             float sub, saw, mix, x;
             env += ((bgate ? 1.0f : 0.0f) - env) * (bgate ? batt_c : brel_c);
             fenv *= fdec;
-            sub = fm_sin_turns(phs);
-            if (ares) sub = sub * 0.74f + (phs < 0.5f ? 0.26f : -0.26f);
-            saw = (2.0f * phw - 1.0f) - poly_blep(phw, dt_saw);
+            if (is_82) {
+                /* Classic 4-bit stepped NES triangle sub + crunchy 25% pulse */
+                float tri = 4.0f * fm_fabsf(phs - 0.5f) - 1.0f;
+                sub = fm_floorf(tri * 7.5f + 0.5f) * (1.0f / 7.5f);
+                saw = (phw < 0.25f ? 0.85f : -0.85f) + poly_blep(phw, dt_saw)
+                    - poly_blep(phw < 0.25f ? phw + 0.75f : phw - 0.25f, dt_saw);
+            } else {
+                sub = fm_sin_turns(phs);
+                if (ares) sub = sub * 0.74f + (phs < 0.5f ? 0.26f : -0.26f);
+                saw = (2.0f * phw - 1.0f) - poly_blep(phw, dt_saw);
+            }
             phs += dt_sub; if (phs >= 1.0f) phs -= 1.0f;
             phw += dt_saw; if (phw >= 1.0f) phw -= 1.0f;
             saw = svf_lp(&bass.lp, saw, g_b, k_b);
@@ -1659,6 +1721,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         float ar = (0.5f + 0.42f * arp.pan) * ag;
         float fm_amt = atone * 0.55f;
 
+        float arp_pw = 0.25f - 0.125f * atone;
         for (j = 0; j < n; j++) {
             float s1, s2, sq, ping, x;
             if (arp.gate && arp.gate_rem > 0u) {
@@ -1669,16 +1732,32 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             }
             env += ((arp.gate ? 1.0f : 0.0f) - env) * (arp.gate ? (intro ? 0.018f : 0.08f) : rel_a);
             fenv *= fdec;
-            s1 = (2.0f * ph1 - 1.0f) - poly_blep(ph1, dt1);
-            s2 = (2.0f * ph2 - 1.0f) - poly_blep(ph2, dt2);
-            sq = (ph1 < 0.5f ? 0.7f : -0.7f) + poly_blep(ph1, dt1) - poly_blep(ph1 < 0.5f ? ph1 + 0.5f : ph1 - 0.5f, dt1);
-            ping = fm_sin_turns(phfm + 0.35f * fenv * fm_sin_turns(phfm * 1.5f)) * fenv * fenv * fm_amt;
-            ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
-            ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
-            phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
+            if (is_82) {
+                /* Authentic 1982 arcade 12.5%..25% chiptune pulse + binary octave ping */
+                float p1 = (ph1 < arp_pw ? 0.82f : -0.82f) + poly_blep(ph1, dt1)
+                         - poly_blep(ph1 < arp_pw ? ph1 + (1.0f - arp_pw) : ph1 - arp_pw, dt1);
+                float p2 = (ph2 < 0.50f ? 0.55f : -0.55f) + poly_blep(ph2, dt2)
+                         - poly_blep(ph2 < 0.50f ? ph2 + 0.50f : ph2 - 0.50f, dt2);
+                ping = (phfm < 0.5f ? 0.75f : -0.75f) * fenv * fenv * fm_amt;
+                ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+                ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
+                phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
+                x = svf_lp(&arp.lp, p1 * 0.62f + p2 * 0.34f, g_a, k_a) + ping * 0.34f;
+                float q8 = fm_floorf(x * 8.0f + 0.5f) * 0.125f;
+                x = x * 0.45f + q8 * 0.55f;
+                x = fm_tanhf(x * 1.25f) * env;
+            } else {
+                s1 = (2.0f * ph1 - 1.0f) - poly_blep(ph1, dt1);
+                s2 = (2.0f * ph2 - 1.0f) - poly_blep(ph2, dt2);
+                sq = (ph1 < 0.5f ? 0.7f : -0.7f) + poly_blep(ph1, dt1) - poly_blep(ph1 < 0.5f ? ph1 + 0.5f : ph1 - 0.5f, dt1);
+                ping = fm_sin_turns(phfm + 0.35f * fenv * fm_sin_turns(phfm * 1.5f)) * fenv * fenv * fm_amt;
+                ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+                ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
+                phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
 
-            x = svf_lp(&arp.lp, ares ? (s1 * 0.30f + s2 * 0.25f + sq * 0.50f) : (s1 * 0.42f + s2 * 0.35f + sq * 0.28f), g_a, k_a) + ping * 0.35f;
-            x = fm_tanhf(x * arp_drv) * env;
+                x = svf_lp(&arp.lp, ares ? (s1 * 0.30f + s2 * 0.25f + sq * 0.50f) : (s1 * 0.42f + s2 * 0.35f + sq * 0.28f), g_a, k_a) + ping * 0.35f;
+                x = fm_tanhf(x * arp_drv) * env;
+            }
             dryl[j] += x * al;
             dryr[j] += x * ar;
             dlysend_l[j] += x * al * 0.88f;
@@ -1698,13 +1777,16 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         float dtc = sv->dt_c, dtm = sv->dt_m;
         float sl = (0.5f - 0.45f * sv->pan) * spk_lvl;
         float sr = (0.5f + 0.45f * sv->pan) * spk_lvl;
-        float fm_idx = ares ? 0.48f : 0.28f;
+        float fm_idx = ares ? 0.48f : (is_82 ? 0.36f : 0.28f);
+        float spk_dec = is_82 ? 0.99978f : 0.99991f;
         for (j = 0; j < n; j++) {
             float m = fm_sin_turns(phm) * menv * fm_idx;
             float x = fm_sin_turns(phc + m) * env;
+            if (is_82)
+                x = fm_floorf(x * 6.0f + 0.5f) * (1.0f / 6.0f);
             phc += dtc; if (phc >= 1.0f) phc -= 1.0f;
             phm += dtm; if (phm >= 1.0f) phm -= 1.0f;
-            env *= 0.99991f;  /* ~2.5 s crystal glass decay */
+            env *= spk_dec;  /* ~2.5 s crystal glass decay (snappier on 1982 Bit blips) */
             menv *= 0.99955f;
             dryl[j] += x * sl * 0.55f;
             dryr[j] += x * sr * 0.55f;

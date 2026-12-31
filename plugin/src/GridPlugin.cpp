@@ -66,7 +66,12 @@ GridPlugin::GridPlugin()
                                      fPar,
                                      static_cast<uint8_t>(fPlay),
                                      static_cast<uint8_t>(fFreeze),
-                                     fParamRev);
+                                     fParamRev,
+                                     fActiveView,
+                                     fViewLinked,
+                                     fViewRev,
+                                     fLiveNotes,
+                                     fHwOctave);
     }
 }
 
@@ -424,6 +429,13 @@ void GridPlugin::handleUiAction(const char* action)
         const int note = std::atoi(action + 9);
         if (GridBridge::isOwner(this) && note >= 24 && note <= 108)
             en_note_off(note);
+    } else if (std::strncmp(action, "view:", 5) == 0) {
+        const int v = std::atoi(action + 5);
+        if (v >= 0 && v < 7) {
+            fActiveView = static_cast<uint8_t>(v);
+            fViewLinked = 1u;
+            ++fViewRev;
+        }
     } else if (std::strcmp(action, "reset_scene") == 0) {
         applyScene(fScene, true, GridBridge::isOwner(this));
     }
@@ -438,6 +450,7 @@ void GridPlugin::allNotesOffMapped() noexcept
             fActiveNoteMap[i] = -1;
         }
     }
+    std::memset(fLiveNotes, 0, sizeof(fLiveNotes));
 }
 
 void GridPlugin::handleMidiEvent(const MidiEvent& ev)
@@ -467,19 +480,29 @@ void GridPlugin::handleMidiEvent(const MidiEvent& ev)
         int note = static_cast<int>(d1) + static_cast<int>(fPar[P_OCT]) * 12;
         if (note < 24)  note = 24;
         if (note > 108) note = 108;
-        if (fActiveNoteMap[d1] >= 0 && fActiveNoteMap[d1] != note)
-            en_note_off(static_cast<int>(fActiveNoteMap[d1]));
+        if (fActiveNoteMap[d1] >= 0 && fActiveNoteMap[d1] != note) {
+            const int prev = static_cast<int>(fActiveNoteMap[d1]);
+            if (prev >= 0 && prev < 128)
+                fLiveNotes[prev >> 3] &= static_cast<uint8_t>(~(1u << (prev & 7)));
+            en_note_off(prev);
+        }
         fActiveNoteMap[d1] = static_cast<int8_t>(note);
+        if (note >= 0 && note < 128)
+            fLiveNotes[note >> 3] |= static_cast<uint8_t>(1u << (note & 7));
         en_note_on(note, static_cast<int>(d2));
     } else if (type == 0x80u || (type == 0x90u && d2 == 0u)) {
         const int mapped = static_cast<int>(fActiveNoteMap[d1]);
         fActiveNoteMap[d1] = -1;
         if (mapped >= 0) {
+            if (mapped < 128)
+                fLiveNotes[mapped >> 3] &= static_cast<uint8_t>(~(1u << (mapped & 7)));
             en_note_off(mapped);
         } else {
             int note = static_cast<int>(d1) + static_cast<int>(fPar[P_OCT]) * 12;
-            if (note >= 24 && note <= 108)
+            if (note >= 24 && note <= 108) {
+                fLiveNotes[note >> 3] &= static_cast<uint8_t>(~(1u << (note & 7)));
                 en_note_off(note);
+            }
         }
     } else if (type == 0xB0u) {
         if (d1 == 64u) {
@@ -499,7 +522,11 @@ void GridPlugin::handleMidiEvent(const MidiEvent& ev)
             if (d2 >= 64u)
                 en_next();
         } else if (d1 == EN_CC_VIEW) {
-            /* UI page mirror reserved for hardware/web emulator */
+            if (d2 < 7u) {
+                fActiveView = d2;
+                fViewLinked = 1u;
+                ++fViewRev;
+            }
         } else if (d1 == EN_CC_SCENE) {
             if (d2 < EN_NSCENES) {
                 applyScene(static_cast<int>(d2), true, true);
@@ -507,7 +534,10 @@ void GridPlugin::handleMidiEvent(const MidiEvent& ev)
             }
         } else {
             const int p = en_cc_to_param(static_cast<int>(d1));
-            if (p >= 0 && p < P_NPARAMS && p != P_OCT) {
+            if (p == P_OCT) {
+                fHwOctave = static_cast<int8_t>(en_param_from_cc(P_OCT, static_cast<int>(d2)));
+                ++fViewRev;
+            } else if (p >= 0 && p < P_NPARAMS) {
                 const int v = en_param_from_cc(p, static_cast<int>(d2));
                 fPar[p] = static_cast<int16_t>(v);
                 if (p == P_SCALE) {
@@ -634,7 +664,12 @@ void GridPlugin::run(const float**, float** outputs, uint32_t frames,
                                  fPar,
                                  static_cast<uint8_t>(fPlay),
                                  static_cast<uint8_t>(fFreeze),
-                                 fParamRev);
+                                 fParamRev,
+                                 fActiveView,
+                                 fViewLinked,
+                                 fViewRev,
+                                 fLiveNotes,
+                                 fHwOctave);
 }
 
 Plugin* createPlugin()

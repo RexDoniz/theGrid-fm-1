@@ -68,6 +68,11 @@ private:
     bool          fLastHostPlaying;
     int           fLastHostBpm;
     uint32_t      fParamRev{0};
+    uint8_t       fActiveView{0};
+    uint8_t       fViewLinked{0};
+    uint32_t      fViewRev{0};
+    uint8_t       fLiveNotes[16]{};
+    int8_t        fHwOctave{0};
     GridResampler fResampler;
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GridPlugin)
