@@ -146,30 +146,37 @@ static int project_v3_valid(const project_v3_t *v3)
     return 1;
 }
 
+/* On v1/v2/v3/v4 -> v5: load brand-new v0.8.0 scene recipes while keeping global user settings. */
 int project_load(void)
 {
     static project_t buf;
-    int n, i;
+    int n;
     memset(&buf, 0, sizeof buf);
     n = plat_store_load(OBJ_PROJ, &buf, sizeof buf);
     proj = buf;
     if (n >= 8 && project_valid())
         return 0;
+    if (n >= (int)sizeof(project_t) && buf.magic == PROJ_MAGIC && buf.format == 4u && buf.scene < 24 && pars_ok(buf.par)) {
+        int16_t tune = buf.par[P_TUNE], midi = buf.par[P_MIDI], oct = buf.par[P_OCT];
+        uint8_t leds = buf.leds, sc = buf.scene;
+        project_defaults();
+        proj.scene = sc;
+        proj.leds = leds;
+        take(&proj.slot[proj.scene]);
+        proj.par[P_TUNE] = tune; proj.par[P_MIDI] = midi; proj.par[P_OCT] = oct;
+        return 0;
+    }
     if (n >= (int)sizeof(project_v3_t)) {
         project_v3_t v3;
         memcpy(&v3, &buf, sizeof v3);
         if (project_v3_valid(&v3)) {
             project_defaults();
-            /* Remap old (LEGACY 0..7, ARES 8..15, '82 16..23) -> chronological ('82 0..7, LEGACY 8..15, ARES 16..23) */
-            for (i = 0; i < 8; i++) {
-                proj.slot[i]      = v3.slot[i + 16];
-                proj.slot[i + 8]  = v3.slot[i];
-                proj.slot[i + 16] = v3.slot[i + 8];
-            }
-            memcpy(proj.par, v3.par, sizeof v3.par);
-            proj.pool = v3.pool;
             proj.leds = v3.leds;
             proj.scene = (uint8_t)(v3.scene >= 16 ? v3.scene - 16 : v3.scene + 8);
+            take(&proj.slot[proj.scene]);
+            proj.par[P_TUNE] = v3.par[P_TUNE];
+            proj.par[P_MIDI] = v3.par[P_MIDI];
+            proj.par[P_OCT]  = v3.par[P_OCT];
             return 0;
         }
     }
@@ -178,14 +185,12 @@ int project_load(void)
         memcpy(&v2, &buf, sizeof v2);
         if (project_v2_valid(&v2)) {
             project_defaults();
-            for (i = 0; i < 8; i++) {
-                proj.slot[i + 8]  = v2.slot[i];
-                proj.slot[i + 16] = v2.slot[i + 8];
-            }
-            memcpy(proj.par, v2.par, sizeof v2.par);
-            proj.pool = v2.pool;
             proj.leds = v2.leds;
             proj.scene = (uint8_t)(v2.scene + 8);
+            take(&proj.slot[proj.scene]);
+            proj.par[P_TUNE] = v2.par[P_TUNE];
+            proj.par[P_MIDI] = v2.par[P_MIDI];
+            proj.par[P_OCT]  = v2.par[P_OCT];
             return 0;
         }
     }
@@ -194,12 +199,12 @@ int project_load(void)
         memcpy(&v1, &buf, sizeof v1);
         if (project_v1_valid(&v1)) {
             project_defaults();
-            for (i = 0; i < 8; i++)
-                proj.slot[i + 8] = v1.slot[i];
-            memcpy(proj.par, v1.par, sizeof v1.par);
-            proj.pool = v1.pool;
             proj.leds = v1.leds;
             proj.scene = (uint8_t)(v1.scene + 8);
+            take(&proj.slot[proj.scene]);
+            proj.par[P_TUNE] = v1.par[P_TUNE];
+            proj.par[P_MIDI] = v1.par[P_MIDI];
+            proj.par[P_OCT]  = v1.par[P_OCT];
             return 0;
         }
     }

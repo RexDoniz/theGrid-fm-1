@@ -6,6 +6,11 @@ Las guías permanentes de instalación están en:
 - **Firmware FM-1:** <https://rexdoniz.github.io/theGrid-fm-1/#instalar-fm1> · [Instalador web](https://rexdoniz.github.io/theGrid-fm-1/install/)
 - **Plugin DAW (VST3 / CLAP / Standalone):** <https://rexdoniz.github.io/theGrid-fm-1/vst/#instalacion>
 
+## [0.8.0] - 2026-12-31
+- **Mejorado (8 motores de síntesis dedicados para las 24 escenas):** Cada escena ahora usa su propio motor de síntesis en `app/dsp/grid.c` (100 % original, sin samples): **Arcade Chiptune 8-bit** (`01–03, 07`), **Órgano aditivo Moog/Crumar GDS** (`06, 08`), **Ring-Mod oscuro MCP** (`04, 05`), **Brass CS-80** (`09, 13, 16`), **Cuerdas Adagio** (`10, 14, 15`), **Electro/Acid-303** (`11, 12`), **Industrial Wavefolder + Diodo** (`17–19, 21, 23`) y **Elegía / Piano de cinta lo-fi** (`20, 22, 24`).
+- **Añadido (Ritmos únicos por escena, *chord-trill* chiptune y micro-percusión sintetizada):** Cada escena estrena su propia máscara rítmica de 16 pasos con silencios y síncopas reales, groove/octavado de bajo, duración de acorde independiente (`1, 2, 4, 6` u `8` compases), trinos rápidos de acorde estilo NES/C64 (`FLYNN ARCADE`, `BIT YES NO`), chispas láser descendentes (`SPACE PARANOID`), mezclas extremas (escenas ultra-secas sin pad frente a catedrales orquestales sin arpegiador) y **micro-percusión sintetizada opcional** (`8-bit NES`, `Electro 4×4` e `Industrial LFSR`).
+- **Mejorado (Actualización automática de recetas `v5`):** Al actualizar desde `v1–v4`, el FM-1 carga automáticamente las nuevas 24 escenas `v0.8.0` conservando tus ajustes globales (`TUNE`, `MIDI`, `OCT`, `LEDS` y escena seleccionada).
+
 ## [0.7.1] - 2026-12-31
 - **Mejorado (Orden cronológico de la trilogía TRON):** Reordenados los tres bancos de 24 escenas en secuencia histórica exacta tanto en el firmware FM-1 como en el emulador web y el plugin VST3/CLAP/Standalone: **`01–08 TRON '82`** *(azul eléctrico / amarillo)* → **`09–16 TRON: Legacy`** *(cian / ámbar)* → **`17–24 TRON: Ares`** *(rojo láser / acero)*.
 - **Mejorado (Migración automática de flash `v1`/`v2`/`v3` → `v4`):** Actualizado `PROJ_FORMAT` a `4` en `app/project.c` remapeando automáticamente las escenas guardadas en `v3` (`LEGACY / ARES / '82`) al nuevo orden cronológico (`'82 / LEGACY / ARES`) sin pérdida de datos.
