@@ -73,7 +73,7 @@ static int project_valid(void)
     return 1;
 }
 
-/* Legacy v1 (8 scenes) & v2 (16 scenes) flash layouts for zero-loss migration to v3 (24 scenes). */
+/* Legacy v1 (8), v2 (16), & v3 (24, LEGACY/ARES/'82) flash layouts -> v4 chronological ('82/LEGACY/ARES). */
 typedef struct {
     uint32_t magic, format;
     int16_t par[P_NPARAMS];
@@ -95,6 +95,17 @@ typedef struct {
     slot_t slot[16];
     uint8_t rsv[16];
 } project_v2_t;
+
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[P_NPARAMS];
+    uint16_t pool;
+    uint8_t leds;
+    uint8_t scene;
+    uint8_t rsv0[2];
+    slot_t slot[24];
+    uint8_t rsv[16];
+} project_v3_t;
 
 static int project_v1_valid(const project_v1_t *v1)
 {
@@ -122,6 +133,19 @@ static int project_v2_valid(const project_v2_t *v2)
     return 1;
 }
 
+static int project_v3_valid(const project_v3_t *v3)
+{
+    int i;
+    if (v3->magic != PROJ_MAGIC || v3->format != 3u || v3->scene >= 24)
+        return 0;
+    if (!pool_ok(v3->pool) || !pars_ok(v3->par))
+        return 0;
+    for (i = 0; i < 24; i++)
+        if (!pool_ok(v3->slot[i].pool) || !pars_ok(v3->slot[i].par))
+            return 0;
+    return 1;
+}
+
 int project_load(void)
 {
     static project_t buf;
@@ -131,17 +155,37 @@ int project_load(void)
     proj = buf;
     if (n >= 8 && project_valid())
         return 0;
+    if (n >= (int)sizeof(project_v3_t)) {
+        project_v3_t v3;
+        memcpy(&v3, &buf, sizeof v3);
+        if (project_v3_valid(&v3)) {
+            project_defaults();
+            /* Remap old (LEGACY 0..7, ARES 8..15, '82 16..23) -> chronological ('82 0..7, LEGACY 8..15, ARES 16..23) */
+            for (i = 0; i < 8; i++) {
+                proj.slot[i]      = v3.slot[i + 16];
+                proj.slot[i + 8]  = v3.slot[i];
+                proj.slot[i + 16] = v3.slot[i + 8];
+            }
+            memcpy(proj.par, v3.par, sizeof v3.par);
+            proj.pool = v3.pool;
+            proj.leds = v3.leds;
+            proj.scene = (uint8_t)(v3.scene >= 16 ? v3.scene - 16 : v3.scene + 8);
+            return 0;
+        }
+    }
     if (n >= (int)sizeof(project_v2_t)) {
         project_v2_t v2;
         memcpy(&v2, &buf, sizeof v2);
         if (project_v2_valid(&v2)) {
             project_defaults();
-            for (i = 0; i < 16; i++)
-                proj.slot[i] = v2.slot[i];
+            for (i = 0; i < 8; i++) {
+                proj.slot[i + 8]  = v2.slot[i];
+                proj.slot[i + 16] = v2.slot[i + 8];
+            }
             memcpy(proj.par, v2.par, sizeof v2.par);
             proj.pool = v2.pool;
             proj.leds = v2.leds;
-            proj.scene = v2.scene;
+            proj.scene = (uint8_t)(v2.scene + 8);
             return 0;
         }
     }
@@ -151,11 +195,11 @@ int project_load(void)
         if (project_v1_valid(&v1)) {
             project_defaults();
             for (i = 0; i < 8; i++)
-                proj.slot[i] = v1.slot[i];
+                proj.slot[i + 8] = v1.slot[i];
             memcpy(proj.par, v1.par, sizeof v1.par);
             proj.pool = v1.pool;
             proj.leds = v1.leds;
-            proj.scene = v1.scene;
+            proj.scene = (uint8_t)(v1.scene + 8);
             return 0;
         }
     }

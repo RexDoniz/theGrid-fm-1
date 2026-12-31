@@ -23,34 +23,34 @@ La pantalla de 240×240 incluye encendido estilo televisor CRT de los 80 (con an
 
 ## Escenas
 
-Veinticuatro escenas organizadas en tres bancos temáticos (`01–08 TRON: Legacy` en cian/ámbar, `09–16 TRON: Ares` industrial estilo Nine Inch Nails en rojo láser/acero y `17–24 TRON '82` 8-bit/Wendy Carlos en azul eléctrico/amarillo), con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y guardado independiente en flash:
+Veinticuatro escenas organizadas en tres bancos cronológicos (`01–08 TRON '82` 8-bit/Wendy Carlos en azul eléctrico/amarillo, `09–16 TRON: Legacy` en cian/ámbar y `17–24 TRON: Ares` industrial estilo Nine Inch Nails en rojo láser/acero), con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y guardado independiente en flash:
 
 | # | Banco | Escena | Tonalidad | BPM |
 |---|---|---|---|---|
-| 01 | `LEGACY` | **THE GRID** | D Minor | 94 |
-| 02 | `LEGACY` | **SOLAR SAILER** | F# Minor | 70 |
-| 03 | `LEGACY` | **SON OF FLYNN** | D Dorian | 118 |
-| 04 | `LEGACY` | **LIGHT CYCLE** | E Phrygian | 126 |
-| 05 | `LEGACY` | **ENCOM** | A Minor | 108 |
-| 06 | `LEGACY` | **OUTLANDS** | C HarmMin | 76 |
-| 07 | `LEGACY` | **SEA OF SIM** | Eb Lydian | 64 |
-| 08 | `LEGACY` | **FLYNN LIVES** | G Lydian | 102 |
-| 09 | `ARES` | **ARES PROTOCOL** | C# Phrygian | 122 |
-| 10 | `ARES` | **DILLINGER** | F Minor | 86 |
-| 11 | `ARES` | **RED GRID** | D Phrygian | 132 |
-| 12 | `ARES` | **GHOST IN CODE** | A HarmMin | 68 |
-| 13 | `ARES` | **ZERO DAY** | E Phrygian | 114 |
-| 14 | `ARES` | **BLACK ICE** | G Minor | 74 |
-| 15 | `ARES` | **MACHINE GOD** | B Phrygian | 126 |
-| 16 | `ARES` | **RED SUNRISE** | C HarmMin | 98 |
-| 17 | `1982` | **FLYNN ARCADE** | D Minor | 112 |
-| 18 | `1982` | **LIGHT CYCLE 82** | E Phrygian | 138 |
-| 19 | `1982` | **SPACE PARANOID** | A Minor | 128 |
-| 20 | `1982` | **MCP TOWER** | C HarmMin | 82 |
-| 21 | `1982` | **RECOGNIZER 82** | F Minor | 92 |
-| 22 | `1982` | **SOLAR SAILER 82** | Eb Lydian | 74 |
-| 23 | `1982` | **BIT YES NO** | G Dorian | 120 |
-| 24 | `1982` | **ENCOM 1982** | D Lydian | 106 |
+| 01 | `1982` | **FLYNN ARCADE** | D Minor | 112 |
+| 02 | `1982` | **LIGHT CYCLE 82** | E Phrygian | 138 |
+| 03 | `1982` | **SPACE PARANOID** | A Minor | 128 |
+| 04 | `1982` | **MCP TOWER** | C HarmMin | 82 |
+| 05 | `1982` | **RECOGNIZER 82** | F Minor | 92 |
+| 06 | `1982` | **SOLAR SAILER 82** | Eb Lydian | 74 |
+| 07 | `1982` | **BIT YES NO** | G Dorian | 120 |
+| 08 | `1982` | **ENCOM 1982** | D Lydian | 106 |
+| 09 | `LEGACY` | **THE GRID** | D Minor | 94 |
+| 10 | `LEGACY` | **SOLAR SAILER** | F# Minor | 70 |
+| 11 | `LEGACY` | **SON OF FLYNN** | D Dorian | 118 |
+| 12 | `LEGACY` | **LIGHT CYCLE** | E Phrygian | 126 |
+| 13 | `LEGACY` | **ENCOM** | A Minor | 108 |
+| 14 | `LEGACY` | **OUTLANDS** | C HarmMin | 76 |
+| 15 | `LEGACY` | **SEA OF SIM** | Eb Lydian | 64 |
+| 16 | `LEGACY` | **FLYNN LIVES** | G Lydian | 102 |
+| 17 | `ARES` | **ARES PROTOCOL** | C# Phrygian | 122 |
+| 18 | `ARES` | **DILLINGER** | F Minor | 86 |
+| 19 | `ARES` | **RED GRID** | D Phrygian | 132 |
+| 20 | `ARES` | **GHOST IN CODE** | A HarmMin | 68 |
+| 21 | `ARES` | **ZERO DAY** | E Phrygian | 114 |
+| 22 | `ARES` | **BLACK ICE** | G Minor | 74 |
+| 23 | `ARES` | **MACHINE GOD** | B Phrygian | 126 |
+| 24 | `ARES` | **RED SUNRISE** | C HarmMin | 98 |
 
 ## Controles
 

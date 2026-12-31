@@ -6,6 +6,10 @@ Las guías permanentes de instalación están en:
 - **Firmware FM-1:** <https://rexdoniz.github.io/theGrid-fm-1/#instalar-fm1> · [Instalador web](https://rexdoniz.github.io/theGrid-fm-1/install/)
 - **Plugin DAW (VST3 / CLAP / Standalone):** <https://rexdoniz.github.io/theGrid-fm-1/vst/#instalacion>
 
+## [0.7.1] - 2026-12-31
+- **Mejorado (Orden cronológico de la trilogía TRON):** Reordenados los tres bancos de 24 escenas en secuencia histórica exacta tanto en el firmware FM-1 como en el emulador web y el plugin VST3/CLAP/Standalone: **`01–08 TRON '82`** *(azul eléctrico / amarillo)* → **`09–16 TRON: Legacy`** *(cian / ámbar)* → **`17–24 TRON: Ares`** *(rojo láser / acero)*.
+- **Mejorado (Migración automática de flash `v1`/`v2`/`v3` → `v4`):** Actualizado `PROJ_FORMAT` a `4` en `app/project.c` remapeando automáticamente las escenas guardadas en `v3` (`LEGACY / ARES / '82`) al nuevo orden cronológico (`'82 / LEGACY / ARES`) sin pérdida de datos.
+
 ## [0.7.0] - 2026-12-31
 - **Añadido (Banco `TRON 1982` — 8 escenas 8-bit / Wendy Carlos, 24 escenas totales):** Completada la trilogía TRON con las escenas `17 FLYNN ARCADE`, `18 LIGHT CYCLE 82`, `19 SPACE PARANOID`, `20 MCP TOWER`, `21 RECOGNIZER 82`, `22 SOLAR SAILER 82`, `23 BIT YES NO` y `24 ENCOM 1982`. Nuevo carácter DSP retro dedicado en `app/dsp/grid.c` (pulso 12.5%/25% chiptune con PolyBLEP, bajo triangular cuantizado de 4 bits, blips binarios en *Data Sparks* y sala digital más nítida) con estética azul eléctrico, amarillo Light Cycle y acentos MCP `#FF3D1A` (FM-1, emulador web y plugin DAW con selector de 3 bancos `LEGACY` / `ARES` / `'82`).
 - **Añadido (Animaciones exclusivas por perilla × era en Knobs 1–4):** Al manipular `CUTOFF`, `PULSE`, `SPACE` o `DETUNE`, tanto el FM-1 (`240×240`) como el plugin HD muestran una animación temática distinta según la película activa: *Portal del Grid / Escáner Láser Ares / Cono MCP* (`CUTOFF`), *Identity Disc / Disco Triangular Ares / Bit YES-NO* (`PULSE`), *Catedral Digital / Túnel Monolítico / Recognizer '82* (`SPACE`) y *Estelas Gemelas / Glitch Digital / Carriles CRT* (`DETUNE`).
