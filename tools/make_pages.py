@@ -917,7 +917,7 @@ python3 base/tools/fm1_install.py tron-X.Y.Z.fwsc</pre>
     <tbody>
       <tr><td><strong>27 teclas</strong></td><td>Toca en modo <code>POLY</code> o <code>SMART CHORD</code> (acordes inteligentes)</td></tr>
       <tr><td><strong>PLAY · REC · EDIT</strong></td><td>Iniciar/pausar pulso · <strong>FREEZE</strong> infinito · siguiente acorde</td></tr>
-      <tr><td><strong>SEL · PRESETS · ALGORITHM</strong></td><td>Alternar POLY/CHORD · cambiar entre las 8 escenas · patrón de arpegio / escala</td></tr>
+      <tr><td><strong>SEL · PRESETS · ALGORITHM</strong></td><td>Alternar POLY/CHORD · elegir entre las 16 escenas (<code>01–08 LEGACY</code> · <code>09–16 ARES</code>) · patrón de arpegio / escala</td></tr>
       <tr><td><strong>HOME · ENV · ARP · LFO · SEQ · FX · GLO</strong></td><td>Las 7 páginas del sintetizador; gira <strong>KNOB 1–4</strong> para editar sus parámetros</td></tr>
       <tr><td><strong>SELECT · OCT− / OCT+ · SAVE</strong></td><td>Cambiar de página (con HOME: BPM) · octava · guardar escenas (1.5 s: resetear escena)</td></tr>
       <tr><td><strong>MIDI In / Out (USB / Web)</strong></td><td>Usa tu FM-1 (<code>GLO → MIDI = ON</code>) como controlador hardware: 27 teclas (Canal 1), arpegiador (Canal 16), reloj MIDI, <code>Program Change</code> (escenas), <code>CC 64</code> Sustain, los 25 parámetros <code>P_*</code> por MIDI CC, <code>PLAY</code> (<code>CC 102</code>), <code>FREEZE</code> (<code>CC 103</code>), <code>NEXT</code> (<code>CC 104</code>) y página (<code>CC 105</code>).</td></tr>
@@ -1024,7 +1024,7 @@ VST_PAGE = """<!doctype html>
       La versión para DAW de <strong>THE GRID</strong> compila directamente el mismo motor DSP en C de punto flotante simple
       del <strong>M-VAVE FM-1</strong> (<code>app/dsp/grid.c</code>). Conserva el timbre exacto de sus 5 capas mediante
       resampling cúbico interno de 44.1 kHz al <em>sample rate</em> de tu sesión (<strong>44.1 / 48 / 88.2 / 96 kHz</strong>),
-      con interfaz vectorial a 60 FPS, <strong>26 parámetros automatizables</strong> y 8 escenas listas para producción.
+      con interfaz vectorial a 60 FPS, <strong>26 parámetros automatizables</strong> y <strong>16 escenas</strong> en dos bancos (<strong>LEGACY</strong> cian/ámbar + <strong>ARES</strong> industrial rojo láser).
     </p>
     <img src="../img/screen-grid.png" width="240" height="240" alt="Vista previa de la arena Light Cycles de THE GRID">
   </div>
@@ -1112,7 +1112,7 @@ Get-FileHash -Algorithm SHA256 .\\THE-GRID-VST-*-windows.zip</pre>
   <h2>Funciones incluidas en el plugin</h2>
   <div class="grid">
     <div class="card"><h3>Motor DSP idéntico al FM-1</h3><p>Compilado directamente desde <code>app/dsp/grid.c</code> (sin duplicación) con resampling interno para sesiones 44.1 / 48 / 88.2 / 96 kHz.</p></div>
-    <div class="card"><h3>26 parámetros + Escenas</h3><p>Todos los controles <code>P_*</code> automatizables desde el DAW (Cutoff, Pulse, Space, Detune, Pad, Swell, Release, Color, Pattern, Gate, Tone, Bass, Drive, Glide, Pump, Tempo, Root, Scale, Mode, Chorus, Delay, Time, Shimmer, Tune, MIDI, Octave), más 8 escenas, <strong>FREEZE</strong> y <strong>NEXT CHORD</strong>.</p></div>
+    <div class="card"><h3>26 parámetros + 16 Escenas</h3><p>Todos los controles <code>P_*</code> automatizables desde el DAW, más <strong>16 escenas</strong> en dos bancos (<code>01–08 TRON: Legacy</code> y <code>09–16 TRON: Ares</code> industrial con tema visual dinámico rojo láser), <strong>FREEZE</strong> y <strong>NEXT CHORD</strong>.</p></div>
     <div class="card"><h3>MIDI y Sync con el DAW</h3><p>Entrada MIDI polifónica o <em>Smart TRON Chord</em>, control completo desde un FM-1 físico (<code>GLO → MIDI = ON</code>: los 25 parámetros <code>P_*</code> por MIDI CC, <code>PLAY</code>/<code>FREEZE</code>/<code>NEXT</code>, teclas en Canal 1 y <code>Program Change</code>), <code>CC 64</code> Sustain, salida MIDI del arpegiador en Canal 16 y sincronización opcional al BPM / Play-Stop del host.</p></div>
     <div class="card"><h3>Interfaz HD en tiempo real</h3><p>Vista reactiva con arena de <strong>Light Cycles</strong>, espectro en vivo de 24 barras, acceso directo a los 5 módulos de síntesis, mini-teclado de 2 octavas y guardado completo de estado dentro de tus proyectos DAW.</p></div>
   </div>

@@ -23,18 +23,26 @@ La pantalla de 240×240 incluye encendido estilo televisor CRT de los 80 (con an
 
 ## Escenas
 
-Ocho escenas con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y guardado independiente en flash:
+Dieciséis escenas organizadas en dos bancos temáticos (`01–08 TRON: Legacy` en cian/ámbar y `09–16 TRON: Ares` industrial estilo Nine Inch Nails en rojo láser/acero), con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y guardado independiente en flash:
 
-| # | Escena | Tonalidad | BPM |
-|---|---|---|---|
-| 01 | **THE GRID** | D Minor | 94 |
-| 02 | **SOLAR SAILER** | F# Minor | 70 |
-| 03 | **SON OF FLYNN** | D Dorian | 118 |
-| 04 | **LIGHT CYCLE** | E Phrygian | 126 |
-| 05 | **ENCOM** | A Minor | 108 |
-| 06 | **OUTLANDS** | C HarmMin | 76 |
-| 07 | **SEA OF SIM** | Eb Lydian | 64 |
-| 08 | **FLYNN LIVES** | G Lydian | 102 |
+| # | Banco | Escena | Tonalidad | BPM |
+|---|---|---|---|---|
+| 01 | `LEGACY` | **THE GRID** | D Minor | 94 |
+| 02 | `LEGACY` | **SOLAR SAILER** | F# Minor | 70 |
+| 03 | `LEGACY` | **SON OF FLYNN** | D Dorian | 118 |
+| 04 | `LEGACY` | **LIGHT CYCLE** | E Phrygian | 126 |
+| 05 | `LEGACY` | **ENCOM** | A Minor | 108 |
+| 06 | `LEGACY` | **OUTLANDS** | C HarmMin | 76 |
+| 07 | `LEGACY` | **SEA OF SIM** | Eb Lydian | 64 |
+| 08 | `LEGACY` | **FLYNN LIVES** | G Lydian | 102 |
+| 09 | `ARES` | **ARES PROTOCOL** | C# Phrygian | 122 |
+| 10 | `ARES` | **DILLINGER** | F Minor | 86 |
+| 11 | `ARES` | **RED GRID** | D Phrygian | 132 |
+| 12 | `ARES` | **GHOST IN CODE** | A HarmMin | 68 |
+| 13 | `ARES` | **ZERO DAY** | E Phrygian | 114 |
+| 14 | `ARES` | **BLACK ICE** | G Minor | 74 |
+| 15 | `ARES` | **MACHINE GOD** | B Phrygian | 126 |
+| 16 | `ARES` | **RED SUNRISE** | C HarmMin | 98 |
 
 ## Controles
 

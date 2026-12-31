@@ -18,7 +18,7 @@
 
 #define EN_SR 44100.0f
 #define EN_NPAD 4
-#define EN_NSCENES 8
+#define EN_NSCENES 16
 #define EN_NSCALES 6
 #define EN_NARPPAT 6
 #define EN_NDTIMES 5
@@ -114,6 +114,7 @@ int en_param_from_cc(int param, int cc_val);
 
 /* Scene recipes */
 const char *en_scene_name(int i);
+int en_scene_theme(int i); /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares (Laser Red/Steel) */
 void en_scene(int i, int16_t *par, uint16_t *pool);
 
 /* Pure helpers */

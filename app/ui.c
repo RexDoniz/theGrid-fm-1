@@ -65,6 +65,25 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
 #define K_TEXT       RGB(228, 250, 255)   /* crisp cyber white-cyan */
 #define K_DIM        RGB(72, 126, 156)    /* muted labels */
 
+/* ------------------------------------------- TRON: Ares / NIN Palette --- */
+#define K_ARES_SKY_TOP  RGB(14, 0, 4)      /* obsidian crimson sky */
+#define K_ARES_SKY_MID  RGB(38, 2, 10)     /* deep industrial red sky */
+#define K_ARES_SKY_HOR  RGB(76, 6, 18)     /* blood-red horizon glow */
+#define K_ARES_PANEL    RGB(24, 3, 7)      /* brutalist dark crimson panel */
+#define K_ARES_PANEL_HI RGB(48, 8, 16)     /* highlighted Ares panel */
+#define K_ARES_GRID_DIM RGB(38, 2, 8)      /* distant crimson grid */
+#define K_ARES_GRID     RGB(92, 6, 18)     /* deep Ares laser grid */
+#define K_ARES_GRID_HI  RGB(184, 18, 36)   /* beat-lit laser red grid */
+#define K_ARES_BLOOM    RGB(58, 0, 10)     /* wide outer red bloom */
+#define K_ARES_HALO     RGB(146, 6, 22)    /* mid halo for Ares bike */
+#define K_ARES_RED      RGB(255, 24, 44)   /* #FF182C Ares laser red */
+#define K_ARES_HOT      RGB(255, 198, 206) /* white-hot crimson core */
+#define K_STEEL_BLOOM   RGB(30, 34, 44)    /* cold steel outer bloom */
+#define K_STEEL_HALO    RGB(96, 108, 128)  /* cold steel mid halo */
+#define K_STEEL         RGB(206, 218, 236) /* cold industrial steel */
+#define K_STEEL_HOT     RGB(248, 250, 255) /* white-hot steel tip */
+#define K_ARES_DIM      RGB(156, 86, 98)   /* muted Ares label */
+
 /* Screen band geometry (240 x 240 total; max canvas 240 x 144) */
 #define HDR_H  28
 #define MAIN_Y 28
@@ -1340,28 +1359,38 @@ static void draw_header(void)
     int msg = plat_ms() < ui.msg_until;
     int b = plat_battery();
     int frz = en_frozen;
+    int ares = en_scene_theme(proj.scene);
     uint32_t beat = (en_bars / 4u) & 1u;
-    uint32_t h = hash(hash(2166136261u, proj.scene | ((uint32_t)en_playing << 4) | ((uint32_t)frz << 5) |
-                                        ((uint32_t)ui.dirty << 6) | ((uint32_t)msg << 7) | ((uint32_t)en_ext << 8)),
+    uint32_t h = hash(hash(2166136261u, proj.scene | ((uint32_t)en_playing << 5) | ((uint32_t)frz << 6) |
+                                        ((uint32_t)ui.dirty << 7) | ((uint32_t)msg << 8) | ((uint32_t)en_ext << 9) |
+                                        ((uint32_t)ares << 10)),
                       (uint32_t)proj.par[P_TEMPO] | (beat << 10) | ((uint32_t)(b + 1) << 12));
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
     if (h == ui.sig[0]) return;
     ui.sig[0] = h;
 
+    uint16_t p_bg    = ares ? K_ARES_PANEL : K_PANEL;
+    uint16_t p_acc   = ares ? (frz ? K_CLU : K_ARES_RED) : (frz ? K_CLU : K_CYAN);
+    uint16_t p_hot   = ares ? (frz ? K_CLU_HOT : K_ARES_HOT) : (frz ? K_CLU_HOT : K_CYAN_HOT);
+    uint16_t p_halo  = ares ? (frz ? K_CLU_BLOOM : K_ARES_BLOOM) : (frz ? K_CLU_BLOOM : K_CYAN_BLOOM);
+    uint16_t p_grid  = ares ? K_ARES_GRID : K_GRID;
+    uint16_t p_ghi   = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t p_dim   = ares ? K_ARES_DIM : K_DIM;
+    uint16_t p_sec   = ares ? K_STEEL : K_CLU;
+
     cv_begin(240, HDR_H, K_BG);
-    uint16_t accent = frz ? K_CLU : K_CYAN;
-    uint16_t halo   = frz ? K_CLU_BLOOM : K_CYAN_BLOOM;
     /* Glowing twin-row neon bottom scanline */
-    cv_rect(0, HDR_H - 2, 240, 1, halo);
-    cv_rect(0, HDR_H - 1, 240, 1, accent);
+    cv_rect(0, HDR_H - 2, 240, 1, p_halo);
+    cv_rect(0, HDR_H - 1, 240, 1, p_acc);
 
     if (msg) {
-        int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], K_CYAN);
-        cv_text(x + 8, 6, &FONT_B, ui.msg[1], K_CLU);
+        int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], p_acc);
+        cv_text(x + 8, 6, &FONT_B, ui.msg[1], p_sec);
     } else {
-        t[0] = '0';
-        t[1] = (char)('1' + proj.scene);
+        int sc1 = (int)proj.scene + 1;
+        t[0] = (char)('0' + sc1 / 10);
+        t[1] = (char)('0' + sc1 % 10);
         t[2] = ' ';
         {
             const char *sn = scene_name(proj.scene);
@@ -1371,22 +1400,22 @@ static void draw_header(void)
         }
         int32_t pw = text_w(&FONT_B, t) + 14;
         if (pw > 148) pw = 148;
-        cv_chamfer(4, 3, pw, 20, 4, K_PANEL, accent);
-        cv_text(11, 5, &FONT_B, t, frz ? K_CLU_HOT : K_CYAN_HOT);
+        cv_chamfer(4, 3, pw, 20, 4, p_bg, p_acc);
+        cv_text(11, 5, &FONT_B, t, p_hot);
 
         int32_t x = 234;
         if (b >= 0) { x -= 19; draw_batt(x, b); x -= 5; }
-        if (ui.dirty) { cv_rect(x - 4, 12, 4, 4, K_CLU); x -= 8; }
+        if (ui.dirty) { cv_rect(x - 4, 12, 4, 4, p_sec); x -= 8; }
         if (en_ext) { t[0] = 'E'; t[1] = 'X'; t[2] = 'T'; t[3] = 0; }
         else itoa_u((uint32_t)proj.par[P_TEMPO], t);
         x -= text_w(&FONT_S, t);
-        cv_text(x, 6, &FONT_S, t, en_playing ? K_TEXT : K_DIM);
+        cv_text(x, 6, &FONT_S, t, en_playing ? K_TEXT : p_dim);
         x -= 13;
-        uint16_t dc = frz ? K_CLU : (en_playing ? (beat ? K_CYAN : K_GRID_HI) : K_GRID);
+        uint16_t dc = frz ? K_CLU : (en_playing ? (beat ? p_acc : p_ghi) : p_grid);
         cv_rect(x + 3, 9, 2, 10, dc);
         cv_rect(x + 1, 11, 6, 6, dc);
         if (en_playing && beat)
-            cv_rect(x + 3, 13, 2, 2, K_CYAN_HOT);
+            cv_rect(x + 3, 13, 2, 2, p_hot);
     }
     cv_blit(0, 0);
 }
@@ -1439,23 +1468,41 @@ static void draw_grid_arena(void)
 {
     int i;
     int frz = en_frozen;
+    int ares = en_scene_theme(proj.scene);
+    uint16_t c_sky_t = ares ? K_ARES_SKY_TOP : K_SKY_TOP;
+    uint16_t c_sky_m = ares ? K_ARES_SKY_MID : K_SKY_MID;
+    uint16_t c_sky_h = ares ? K_ARES_SKY_HOR : K_SKY_HOR;
+    uint16_t c_pnl   = ares ? K_ARES_PANEL : K_PANEL;
+    uint16_t c_gdim  = ares ? K_ARES_GRID_DIM : K_GRID_DIM;
+    uint16_t c_grid  = ares ? K_ARES_GRID : K_GRID;
+    uint16_t c_ghi   = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t c_bloom = ares ? K_ARES_BLOOM : K_CYAN_BLOOM;
+    uint16_t c_halo  = ares ? K_ARES_HALO : K_CYAN_HALO;
+    uint16_t c_pri   = ares ? K_ARES_RED : K_CYAN;
+    uint16_t c_hot   = ares ? K_ARES_HOT : K_CYAN_HOT;
+    uint16_t c_sblm  = ares ? K_STEEL_BLOOM : K_CLU_BLOOM;
+    uint16_t c_shlo  = ares ? K_STEEL_HALO : K_CLU_HALO;
+    uint16_t c_sec   = ares ? K_STEEL : K_CLU;
+    uint16_t c_shot  = ares ? K_STEEL_HOT : K_CLU_HOT;
+    uint16_t c_dim   = ares ? K_ARES_DIM : K_DIM;
+
     int gboost = (int)(en_bass_level * 10.0f + en_arp_glow * 10.0f + (float)ui.knob_ripple * 0.6f);
     if (gboost > 16) gboost = 16;
-    uint16_t grid_c = frz ? mix16(K_GRID, K_CLU_HALO, 9) :
-                      mix16(K_GRID, K_GRID_HI, gboost);
+    uint16_t grid_c = frz ? mix16(c_grid, K_CLU_HALO, 9) :
+                      mix16(c_grid, c_ghi, gboost);
 
     /* 1. Atmospheric Midnight-to-Horizon Sky Gradient (y = 0..45) */
     for (i = 0; i < 46; i += 2) {
         int t = (i * 16) / 46;
         uint16_t sc = frz ? mix16(K_BG, K_CLU_BLOOM, t) :
-                            (t < 8 ? mix16(K_SKY_TOP, K_SKY_MID, t * 2) : mix16(K_SKY_MID, K_SKY_HOR, (t - 8) * 2));
+                            (t < 8 ? mix16(c_sky_t, c_sky_m, t * 2) : mix16(c_sky_m, c_sky_h, (t - 8) * 2));
         cv_rect(0, i, 240, 2, sc);
     }
 
     /* Distant TRON Portal Arch & Neon City Skyline silhouettes */
     {
-        uint16_t bldg = frz ? RGB(30, 12, 0) : RGB(0, 22, 42);
-        uint16_t win  = frz ? K_CLU_HALO : K_GRID_HI;
+        uint16_t bldg = frz ? RGB(30, 12, 0) : (ares ? RGB(28, 3, 8) : RGB(0, 22, 42));
+        uint16_t win  = frz ? K_CLU_HALO : c_ghi;
         /* Left skyline cluster */
         cv_rect(12, 26, 12, 20, bldg); cv_rect(15, 29, 2, 14, win);
         cv_rect(26, 18, 10, 28, bldg); cv_rect(30, 21, 1, 22, win);
@@ -1468,11 +1515,11 @@ static void draw_grid_arena(void)
         int beam_i = (int)(en_pad_level * 8.0f + en_spark_glow * 8.0f + (ui.turbo_ttl > 0 ? 5.0f : 0.0f) + (ui.oct_pulse > 0 ? 6.0f : 0.0f));
         if (beam_i > 16) beam_i = 16;
         if (beam_i > 2) {
-            uint16_t bc1 = mix16(K_SKY_MID, frz ? K_CLU_HALO : K_CYAN_BLOOM, beam_i);
-            uint16_t bc2 = mix16(K_SKY_HOR, frz ? K_CLU : K_CYAN, beam_i);
+            uint16_t bc1 = mix16(c_sky_m, frz ? K_CLU_HALO : c_bloom, beam_i);
+            uint16_t bc2 = mix16(c_sky_h, frz ? K_CLU : c_pri, beam_i);
             cv_rect(116, 0, 9, 46, bc1);
             cv_rect(119, 0, 3, 46, bc2);
-            cv_rect(120, 0, 1, 46, frz ? K_CLU_HOT : K_CYAN_HOT);
+            cv_rect(120, 0, 1, 46, frz ? K_CLU_HOT : c_hot);
         }
     }
 
@@ -1480,25 +1527,25 @@ static void draw_grid_arena(void)
     for (i = 0; i < 6; i++) {
         if (ui.sky_star_ttl[i] > 0) {
             int sx = ui.sky_star_x[i], sy = ui.sky_star_y[i];
-            uint16_t sc = mix16(K_SKY_MID, K_CYAN_HOT, (ui.sky_star_ttl[i] * 16) / 24);
+            uint16_t sc = mix16(c_sky_m, c_hot, (ui.sky_star_ttl[i] * 16) / 24);
             cv_pset(sx, sy, sc);
             if (ui.sky_star_ttl[i] > 12) {
-                cv_pset(sx - 1, sy, K_CYAN_HALO); cv_pset(sx + 1, sy, K_CYAN_HALO);
-                cv_pset(sx, sy - 1, K_CYAN_HALO); cv_pset(sx, sy + 1, K_CYAN_HALO);
+                cv_pset(sx - 1, sy, c_halo); cv_pset(sx + 1, sy, c_halo);
+                cv_pset(sx, sy - 1, c_halo); cv_pset(sx, sy + 1, c_halo);
             }
         }
     }
 
     /* 2. Glossy Floor Atmospheric Horizon Fade (y = 46..68) */
     for (i = 0; i < 22; i += 2) {
-        uint16_t fc = mix16(frz ? K_CLU_BLOOM : K_CYAN_BLOOM, K_BG, (i * 16) / 22);
+        uint16_t fc = mix16(frz ? K_CLU_BLOOM : c_bloom, K_BG, (i * 16) / 22);
         cv_rect(0, 46 + i, 240, 2, fc);
     }
 
     /* 3. Mirror-Reflected 12-Band Neon Horizon Spectrum (center-symmetric 24 bars!) */
     {
-        uint16_t wc = frz ? K_CLU : K_CYAN;
-        uint16_t wh = frz ? K_CLU_HOT : K_CYAN_HOT;
+        uint16_t wc = frz ? K_CLU : c_pri;
+        uint16_t wh = frz ? K_CLU_HOT : c_hot;
         for (i = 0; i < 12; i++) {
             float e = fm_clampf(en_spec[i] * 1.18f, 0.0f, 1.0f);
             int32_t bh = (int32_t)(e * 22.0f);
@@ -1506,7 +1553,7 @@ static void draw_grid_arena(void)
             int32_t xl = 114 - i * 9;
             int32_t xr = 122 + i * 9;
             if (bh > 0) {
-                uint16_t body = mix16(K_GRID_HI, wc, 4 + (bh * 12) / 22);
+                uint16_t body = mix16(c_ghi, wc, 4 + (bh * 12) / 22);
                 /* Rising bars above horizon */
                 cv_rect(xl, 45 - bh, 5, bh, body);
                 cv_rect(xr, 45 - bh, 5, bh, body);
@@ -1516,7 +1563,7 @@ static void draw_grid_arena(void)
                 /* Subtle mirror reflection into Grid floor below! */
                 int32_t rh = bh / 3;
                 if (rh > 0) {
-                    uint16_t refl = frz ? K_CLU_BLOOM : K_CYAN_BLOOM;
+                    uint16_t refl = frz ? K_CLU_BLOOM : c_bloom;
                     cv_rect(xl, 47, 5, rh, refl);
                     cv_rect(xr, 47, 5, rh, refl);
                 }
@@ -1525,15 +1572,15 @@ static void draw_grid_arena(void)
     }
 
     /* Blazing 3-row Neon Horizon Line (y = 45..47) */
-    cv_rect(0, 45, 240, 1, frz ? K_CLU_HALO : K_CYAN_HALO);
-    cv_rect(0, 46, 240, 1, frz ? K_CLU : K_CYAN);
-    cv_rect(0, 47, 240, 1, frz ? K_CLU_BLOOM : K_CYAN_BLOOM);
+    cv_rect(0, 45, 240, 1, frz ? K_CLU_HALO : c_halo);
+    cv_rect(0, 46, 240, 1, frz ? K_CLU : c_pri);
+    cv_rect(0, 47, 240, 1, frz ? K_CLU_BLOOM : c_bloom);
 
     /* 4. 3D Perspective Grid Floor (y = 48..143) */
     for (i = -6; i <= 6; i++) {
         int32_t x_top = 120 + i * 10;
         int32_t x_bot = 120 + i * 48;
-        uint16_t lc = (i == 0) ? (frz ? K_CLU : mix16(grid_c, K_CYAN, 7)) : grid_c;
+        uint16_t lc = (i == 0) ? (frz ? K_CLU : mix16(grid_c, c_pri, 7)) : grid_c;
         cv_line(x_top, 48, x_bot, MAIN_H - 1, lc);
     }
     /* Smooth perspective horizontal lines racing forward at exact BPM */
@@ -1544,7 +1591,7 @@ static void draw_grid_arena(void)
             float z = t * t;
             int32_t y = 49 + (int32_t)(z * 94.0f);
             if (y >= 49 && y < MAIN_H) {
-                uint16_t lc = mix16(K_GRID_DIM, grid_c, 4 + (int)(z * 12.0f));
+                uint16_t lc = mix16(c_gdim, grid_c, 4 + (int)(z * 12.0f));
                 cv_rect(0, y, 240, 1, lc);
             }
         }
@@ -1555,22 +1602,22 @@ static void draw_grid_arena(void)
         int32_t prog = 16 - (int32_t)ui.shock_ttl;
         int32_t sy = (ui.oct_pulse == 1) ? (MAIN_H - 1 - (prog * 92) / 16) : (48 + (prog * 92) / 16);
         if (sy >= 48 && sy < MAIN_H - 1) {
-            uint16_t sw_c = (frz || ui.shock_dir < 0) ? K_CLU : K_CYAN;
-            uint16_t sw_h = (frz || ui.shock_dir < 0) ? K_CLU_HOT : K_CYAN_HOT;
+            uint16_t sw_c = (frz || (!ares && ui.shock_dir < 0)) ? K_CLU : (ares && ui.shock_dir < 0 ? K_STEEL : c_pri);
+            uint16_t sw_h = (frz || (!ares && ui.shock_dir < 0)) ? K_CLU_HOT : (ares && ui.shock_dir < 0 ? K_STEEL_HOT : c_hot);
             cv_rect(0, sy - 1, 240, 3, sw_c);
             cv_rect(0, sy, 240, 1, sw_h);
         }
     }
 
     /* 5. Dual Hyper-Luminous Reactive Light Cycles */
-    draw_bike_trail(&ui.bike[1], K_CLU_BLOOM, K_CLU_HALO, K_CLU, K_CLU_HOT);
-    draw_bike_trail(&ui.bike[0], K_CYAN_BLOOM, K_CYAN_HALO, K_CYAN, K_CYAN_HOT);
+    draw_bike_trail(&ui.bike[1], c_sblm, c_shlo, c_sec, c_shot);
+    draw_bike_trail(&ui.bike[0], c_bloom, c_halo, c_pri, c_hot);
 
     /* Expanding Derezzed Impact Diamond + Flying Shards */
     if (ui.spark_ttl > 0) {
         int32_t r = 16 - (int32_t)ui.spark_ttl;
         int32_t sx = ui.spark_x, sy = ui.spark_y;
-        uint16_t sc = (ui.spark_ttl & 1u) ? K_CLU : K_CYAN_HOT;
+        uint16_t sc = (ui.spark_ttl & 1u) ? c_sec : c_hot;
         cv_line(sx, sy - r, sx + r, sy, sc);
         cv_line(sx + r, sy, sx, sy + r, sc);
         cv_line(sx, sy + r, sx - r, sy, sc);
@@ -1579,7 +1626,7 @@ static void draw_grid_arena(void)
     for (i = 0; i < NSHARDS; i++) {
         if (ui.shard[i].ttl > 0) {
             int32_t px = (int32_t)ui.shard[i].x, py = (int32_t)ui.shard[i].y;
-            uint16_t c = ui.shard[i].is_clu ? K_CLU_HOT : K_CYAN_HOT;
+            uint16_t c = ui.shard[i].is_clu ? c_shot : c_hot;
             cv_rect(px, py, 2, 2, c);
         }
     }
@@ -1589,7 +1636,7 @@ static void draw_grid_arena(void)
         char nm[16];
         chord_now(nm);
         int32_t cw = text_w(&FONT_B, nm) + 12;
-        cv_chamfer(5, 3, cw, 17, 3, K_PANEL, frz ? K_CLU : K_CYAN);
+        cv_chamfer(5, 3, cw, 17, 3, c_pnl, frz ? K_CLU : c_pri);
         cv_text(11, 4, &FONT_B, nm, frz ? K_CLU_HOT : K_TEXT);
 
         char sc[18];
@@ -1601,12 +1648,12 @@ static void draw_grid_arena(void)
         j = 0;
         while (sn[j] && k < 16) sc[k++] = sn[j++];
         sc[k] = 0;
-        cv_text(cw + 11, 6, &FONT_XS, sc, K_DIM);
+        cv_text(cw + 11, 6, &FONT_XS, sc, c_dim);
 
-        const char *tag = frz ? "FREEZE" : (proj.par[P_CHORDMODE] ? "CHORD" : "POLY");
+        const char *tag = frz ? "FREEZE" : (ares ? "ARES" : (proj.par[P_CHORDMODE] ? "CHORD" : "POLY"));
         int32_t tw = text_w(&FONT_XS, tag) + 12;
-        cv_chamfer(235 - tw, 3, tw, 16, 3, frz ? K_CLU_HALO : K_PANEL, frz ? K_CLU : K_GRID_HI);
-        cv_text(241 - tw, 5, &FONT_XS, tag, frz ? K_CLU_HOT : K_CYAN);
+        cv_chamfer(235 - tw, 3, tw, 16, 3, frz ? K_CLU_HALO : c_pnl, frz ? K_CLU : c_ghi);
+        cv_text(241 - tw, 5, &FONT_XS, tag, frz ? K_CLU_HOT : c_pri);
     }
 }
 
@@ -1615,29 +1662,39 @@ static void draw_pad_page(void)
 {
     int i;
     int frz = en_frozen;
-    cv_chamfer(8, 8, 224, 78, 5, K_PANEL, K_GRID_HI);
+    int ares = en_scene_theme(proj.scene);
+    uint16_t c_pnl = ares ? K_ARES_PANEL : K_PANEL;
+    uint16_t c_grd = ares ? K_ARES_GRID : K_GRID;
+    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
+    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
+    uint16_t c_hlo = ares ? K_ARES_HALO : K_CYAN_HALO;
+    uint16_t c_sec = ares ? K_STEEL : K_CLU;
+    uint16_t c_sht = ares ? K_STEEL_HOT : K_CLU_HOT;
+    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    cv_chamfer(8, 8, 224, 78, 5, c_pnl, c_ghi);
     int32_t ax = 16 + (proj.par[P_ATTACK] * 78) / 100;
     int32_t rx = 148 + (proj.par[P_RELEASE] * 74) / 100;
     int32_t top_y = 22, bot_y = 80;
     /* Neon envelope glow */
-    cv_line(16, bot_y, ax, top_y, K_CYAN);
-    cv_line(16, bot_y - 1, ax, top_y + 1, K_CYAN_HALO);
-    cv_line(ax, top_y, 148, top_y + 8, K_CYAN);
-    cv_line(148, top_y + 8, rx, bot_y, K_CYAN);
+    cv_line(16, bot_y, ax, top_y, c_pri);
+    cv_line(16, bot_y - 1, ax, top_y + 1, c_hlo);
+    cv_line(ax, top_y, 148, top_y + 8, c_pri);
+    cv_line(148, top_y + 8, rx, bot_y, c_pri);
     int32_t fx = 16 + (proj.par[P_ATTACK] * 92) / 100;
     int32_t fy = 76 - (proj.par[P_CUTOFF] * 50) / 100;
-    cv_line(16, bot_y, fx, fy, K_CLU);
-    cv_line(fx, fy, 148, fy + 6, K_CLU);
-    cv_disc(ax, top_y, 3, K_CYAN_HOT);
-    cv_disc(fx, fy, 2, K_CLU_HOT);
+    cv_line(16, bot_y, fx, fy, c_sec);
+    cv_line(fx, fy, 148, fy + 6, c_sec);
+    cv_disc(ax, top_y, 3, c_hot);
+    cv_disc(fx, fy, 2, c_sht);
 
-    cv_text(16, 12, &FONT_XS, proj.par[P_PADCOLOR] ? "ADAGIO STRINGS" : "CS-80 BRASS", K_CYAN_HOT);
-    cv_text(154, 12, &FONT_XS, "BLOOM", K_CLU);
+    cv_text(16, 12, &FONT_XS, proj.par[P_PADCOLOR] ? "ADAGIO STRINGS" : (ares ? "ARES BRASS" : "CS-80 BRASS"), c_hot);
+    cv_text(154, 12, &FONT_XS, "BLOOM", c_sec);
 
     for (i = 0; i < EN_NPAD; i++) {
         int32_t x = 12 + i * 55;
         int32_t w = (int32_t)(fm_clampf(en_pad_amp[i], 0.0f, 1.0f) * 44.0f);
-        cv_chamfer(x, 94, 50, 40, 4, K_PANEL, en_pad_amp[i] > 0.05f ? (frz ? K_CLU : K_CYAN) : K_GRID);
+        cv_chamfer(x, 94, 50, 40, 4, c_pnl, en_pad_amp[i] > 0.05f ? (frz ? K_CLU : c_pri) : c_grd);
         char nt[8];
         int m = en_pad_note[i];
         const char *nn = EN_NOTE_NAME[m % 12];
@@ -1645,17 +1702,28 @@ static void draw_pad_page(void)
         while (nn[k]) { nt[k] = nn[k]; k++; }
         nt[k++] = (char)('0' + (m / 12) - 1);
         nt[k] = 0;
-        text_c(x + 25, 100, &FONT_S, nt, en_pad_amp[i] > 0.05f ? K_TEXT : K_DIM);
-        cv_rect(x + 3, 124, 44, 5, K_GRID_DIM);
-        if (w > 0) cv_rect(x + 3, 124, w, 5, frz ? K_CLU : K_CYAN);
+        text_c(x + 25, 100, &FONT_S, nt, en_pad_amp[i] > 0.05f ? K_TEXT : c_dim);
+        cv_rect(x + 3, 124, 44, 5, ares ? K_ARES_GRID_DIM : K_GRID_DIM);
+        if (w > 0) cv_rect(x + 3, 124, w, 5, frz ? K_CLU : c_pri);
     }
 }
 
 static void draw_arp_page(void)
 {
     int s;
-    cv_chamfer(10, 6, 118, 22, 4, K_PANEL, K_CYAN);
-    cv_text(18, 9, &FONT_B, EN_ARPPAT_NAME[proj.par[P_ARPPAT]], K_CYAN_HOT);
+    int ares = en_scene_theme(proj.scene);
+    uint16_t c_pnl = ares ? K_ARES_PANEL : K_PANEL;
+    uint16_t c_phi = ares ? K_ARES_PANEL_HI : K_PANEL_HI;
+    uint16_t c_grd = ares ? K_ARES_GRID : K_GRID;
+    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
+    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
+    uint16_t c_sec = ares ? K_STEEL : K_CLU;
+    uint16_t c_shl = ares ? K_STEEL_HALO : K_CLU_HALO;
+    uint16_t c_sht = ares ? K_STEEL_HOT : K_CLU_HOT;
+    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    cv_chamfer(10, 6, 118, 22, 4, c_pnl, c_pri);
+    cv_text(18, 9, &FONT_B, EN_ARPPAT_NAME[proj.par[P_ARPPAT]], c_hot);
     if (en_arp_note > 0) {
         char nt[8];
         const char *nn = EN_NOTE_NAME[en_arp_note % 12];
@@ -1663,8 +1731,8 @@ static void draw_arp_page(void)
         while (nn[k]) { nt[k] = nn[k]; k++; }
         nt[k++] = (char)('0' + (en_arp_note / 12) - 1);
         nt[k] = 0;
-        cv_chamfer(180, 6, 50, 22, 4, K_PANEL, K_CLU);
-        text_c(205, 9, &FONT_B, nt, K_CLU_HOT);
+        cv_chamfer(180, 6, 50, 22, 4, c_pnl, c_sec);
+        text_c(205, 9, &FONT_B, nt, c_sht);
     }
 
     uint16_t mask = en_arp_mask;
@@ -1673,27 +1741,36 @@ static void draw_arp_page(void)
         int32_t y = 38 + (s / 8) * 34;
         int active = (mask >> s) & 1u;
         int now = en_playing && (en_arp_step == (uint8_t)s);
-        cv_chamfer(x, y, 24, 26, 3, now ? K_CLU_HALO : (active ? K_PANEL_HI : K_BG),
-                   now ? K_CLU_HOT : (active ? K_CYAN : K_GRID));
+        cv_chamfer(x, y, 24, 26, 3, now ? c_shl : (active ? c_phi : K_BG),
+                   now ? c_sht : (active ? c_pri : c_grd));
         if (now) {
-            cv_rect(x + 4, y + 4, 16, 18, K_CLU);
-            cv_rect(x + 7, y + 8, 10, 10, K_CLU_HOT);
+            cv_rect(x + 4, y + 4, 16, 18, c_sec);
+            cv_rect(x + 7, y + 8, 10, 10, c_sht);
         } else if (active) {
             int32_t gw = (proj.par[P_GATE] * 16) / 100;
             if (gw < 2) gw = 2;
-            cv_rect(x + 4, y + 18, gw, 4, K_CYAN);
+            cv_rect(x + 4, y + 18, gw, 4, c_pri);
         }
     }
 
-    cv_text(12, 115, &FONT_XS, "GATE", K_DIM);
-    cv_chamfer(48, 114, 180, 14, 3, K_PANEL, K_GRID_HI);
-    cv_rect(51, 117, (proj.par[P_GATE] * 174) / 100, 8, K_CYAN);
+    cv_text(12, 115, &FONT_XS, "GATE", c_dim);
+    cv_chamfer(48, 114, 180, 14, 3, c_pnl, c_ghi);
+    cv_rect(51, 117, (proj.par[P_GATE] * 174) / 100, 8, c_pri);
 }
 
 static void draw_bass_page(void)
 {
     int i;
-    cv_chamfer(8, 8, 224, 76, 5, K_PANEL, K_CLU);
+    int ares = en_scene_theme(proj.scene);
+    uint16_t c_pnl = ares ? K_ARES_PANEL : K_PANEL;
+    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
+    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
+    uint16_t c_sec = ares ? K_ARES_RED : K_CLU;
+    uint16_t c_shl = ares ? K_ARES_HALO : K_CLU_HALO;
+    uint16_t c_sht = ares ? K_ARES_HOT : K_CLU_HOT;
+    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    cv_chamfer(8, 8, 224, 76, 5, c_pnl, c_sec);
     float drv = (float)proj.par[P_DRIVE] * 0.01f;
     float lvl = fm_maxf(en_bass_level, 0.25f);
     int32_t py = 48;
@@ -1702,12 +1779,12 @@ static void draw_bass_page(void)
         float w = fm_tanhf((fm_sinf(t) * 0.7f + (t - fm_floorf(t / FM_TWO_PI) * FM_TWO_PI - FM_PI) * 0.18f) * (1.0f + 3.0f * drv));
         int32_t y = 48 - (int32_t)(w * 26.0f * lvl);
         if (i > 0) {
-            cv_line(14 + i - 2, py + 1, 14 + i, y + 1, K_CLU_HALO);
-            cv_line(14 + i - 2, py, 14 + i, y, K_CLU_HOT);
+            cv_line(14 + i - 2, py + 1, 14 + i, y + 1, c_shl);
+            cv_line(14 + i - 2, py, 14 + i, y, c_sht);
         }
         py = y;
     }
-    cv_text(16, 13, &FONT_XS, "GRID SUB + DRIVE", K_CLU);
+    cv_text(16, 13, &FONT_XS, ares ? "ARES SUB + DIODE DRIVE" : "GRID SUB + DRIVE", c_sec);
     if (en_bass_note > 0) {
         char nt[8];
         const char *nn = EN_NOTE_NAME[en_bass_note % 12];
@@ -1715,23 +1792,33 @@ static void draw_bass_page(void)
         while (nn[k]) { nt[k] = nn[k]; k++; }
         nt[k++] = (char)('0' + (en_bass_note / 12) - 1);
         nt[k] = 0;
-        cv_text(192, 13, &FONT_S, nt, K_CYAN_HOT);
+        cv_text(192, 13, &FONT_S, nt, c_hot);
     }
 
-    cv_text(12, 94, &FONT_XS, "SIDECHAIN PUMP", K_DIM);
-    cv_chamfer(12, 106, 102, 16, 3, K_PANEL, K_GRID_HI);
-    cv_rect(15, 109, (int32_t)(en_pump_val * 96.0f), 10, K_CYAN);
+    cv_text(12, 94, &FONT_XS, "SIDECHAIN PUMP", c_dim);
+    cv_chamfer(12, 106, 102, 16, 3, c_pnl, c_ghi);
+    cv_rect(15, 109, (int32_t)(en_pump_val * 96.0f), 10, c_pri);
 
-    cv_text(126, 94, &FONT_XS, "LFO SWEEP", K_DIM);
-    cv_chamfer(126, 106, 104, 16, 3, K_PANEL, K_GRID_HI);
+    cv_text(126, 94, &FONT_XS, "LFO SWEEP", c_dim);
+    cv_chamfer(126, 106, 104, 16, 3, c_pnl, c_ghi);
     int32_t lx = 178 + (int32_t)(en_lfo_val * 44.0f);
-    cv_rect(lx - 4, 109, 8, 10, K_CLU);
+    cv_rect(lx - 4, 109, 8, 10, ares ? K_STEEL : K_CLU);
 }
 
 static void draw_disc_page(void)
 {
     int i;
     int frz = en_frozen;
+    int ares = en_scene_theme(proj.scene);
+    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
+    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
+    uint16_t c_hlo = ares ? K_ARES_HALO : K_CYAN_HALO;
+    uint16_t c_grd = ares ? K_ARES_GRID : K_GRID;
+    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t c_pnl = ares ? K_ARES_PANEL_HI : K_PANEL_HI;
+    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    uint16_t c_sec = ares ? K_STEEL : K_CLU;
+    uint16_t c_sht = ares ? K_STEEL_HOT : K_CLU_HOT;
     int32_t cx = 68, cy = 72;
     uint32_t ap = pool_abs();
     uint32_t ch = 0;
@@ -1745,10 +1832,10 @@ static void draw_disc_page(void)
         float a1 = a0 + (FM_TWO_PI / 24.0f) * 0.78f;
         cv_line(cx + (int32_t)(fm_sinf(a0) * 56.0f), cy - (int32_t)(fm_cosf(a0) * 56.0f),
                 cx + (int32_t)(fm_sinf(a1) * 56.0f), cy - (int32_t)(fm_cosf(a1) * 56.0f),
-                frz ? K_CLU : K_CYAN);
+                frz ? K_CLU : c_pri);
         cv_line(cx + (int32_t)(fm_sinf(a0) * 53.0f), cy - (int32_t)(fm_cosf(a0) * 53.0f),
                 cx + (int32_t)(fm_sinf(a1) * 53.0f), cy - (int32_t)(fm_cosf(a1) * 53.0f),
-                frz ? K_CLU_HALO : K_CYAN_HALO);
+                frz ? K_CLU_HALO : c_hlo);
     }
 
     int32_t px[12], py[12];
@@ -1758,21 +1845,21 @@ static void draw_disc_page(void)
         py[i] = cy - (int32_t)(fm_cosf(a) * 42.0f);
     }
     for (i = 0; i < 12; i++)
-        cv_line(px[i], py[i], px[(i + 1) % 12], py[(i + 1) % 12], K_GRID);
+        cv_line(px[i], py[i], px[(i + 1) % 12], py[(i + 1) % 12], c_grd);
 
     for (i = 0; i < EN_NPAD; i++) {
         int a = en_chord[i] % 12;
         int b = en_chord[(i + 1) % EN_NPAD] % 12;
-        cv_line(px[a], py[a], px[b], py[b], frz ? K_CLU : K_CYAN_HALO);
+        cv_line(px[a], py[a], px[b], py[b], frz ? K_CLU : c_hlo);
     }
     for (i = 0; i < 12; i++) {
         int is_root = (i == proj.par[P_ROOT]);
         int is_ch   = (int)((ch >> i) & 1u);
         int is_in   = (int)((ap >> i) & 1u);
-        if (is_root) { cv_disc(px[i], py[i], 5, K_CLU); cv_disc(px[i], py[i], 2, K_CLU_HOT); }
-        else if (is_ch) { cv_disc(px[i], py[i], 4, K_CYAN); cv_pset(px[i], py[i], K_CYAN_HOT); }
-        else if (is_in) cv_disc(px[i], py[i], 2, K_GRID_HI);
-        else cv_pset(px[i], py[i], K_DIM);
+        if (is_root) { cv_disc(px[i], py[i], 5, c_sec); cv_disc(px[i], py[i], 2, c_sht); }
+        else if (is_ch) { cv_disc(px[i], py[i], 4, c_pri); cv_pset(px[i], py[i], c_hot); }
+        else if (is_in) cv_disc(px[i], py[i], 2, c_ghi);
+        else cv_pset(px[i], py[i], c_dim);
     }
     {
         char nm[16];
@@ -1780,11 +1867,13 @@ static void draw_disc_page(void)
         text_c(cx, cy - 7, &FONT_B, nm, frz ? K_CLU_HOT : K_TEXT);
     }
 
-    for (i = 0; i < EN_NSCENES; i++) {
+    int bank = (proj.scene >= 8) ? 8 : 0;
+    for (i = 0; i < 8; i++) {
+        int sc = bank + i;
         int32_t y = 8 + i * 16;
-        int sel = (i == proj.scene);
-        if (sel) cv_chamfer(134, y - 1, 100, 15, 3, K_PANEL_HI, K_CYAN);
-        cv_text(139, y + 1, &FONT_XS, en_scene_name(i), sel ? K_CYAN_HOT : K_DIM);
+        int sel = (sc == proj.scene);
+        if (sel) cv_chamfer(132, y - 1, 102, 15, 3, c_pnl, c_pri);
+        cv_text(137, y + 1, &FONT_XS, en_scene_name(sc), sel ? c_hot : c_dim);
     }
 }
 
@@ -1792,6 +1881,15 @@ static void draw_fx_page(void)
 {
     int32_t cx = 120, cy = 72;
     int frz = en_frozen;
+    int ares = en_scene_theme(proj.scene);
+    uint16_t c_grd = ares ? K_ARES_GRID : K_GRID;
+    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
+    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
+    uint16_t c_hlo = ares ? K_ARES_HALO : K_CYAN_HALO;
+    uint16_t c_sec = ares ? K_STEEL : K_CLU;
+    uint16_t c_sht = ares ? K_STEEL_HOT : K_CLU_HOT;
+    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
     int32_t r_rev = 20 + (proj.par[P_REVERB] * 36) / 100;
     int32_t r_shm = 12 + (proj.par[P_SHIMMER] * 26) / 100 + (int32_t)(en_spark_glow * 8.0f);
     int i;
@@ -1801,30 +1899,36 @@ static void draw_fx_page(void)
         float a1 = rot + (float)(i + 1) * (FM_TWO_PI / 16.0f);
         cv_line(cx + (int32_t)(fm_sinf(a0) * (float)r_rev), cy - (int32_t)(fm_cosf(a0) * (float)r_rev),
                 cx + (int32_t)(fm_sinf(a1) * (float)r_rev), cy - (int32_t)(fm_cosf(a1) * (float)r_rev),
-                frz ? K_CLU : K_CYAN);
+                frz ? K_CLU : c_pri);
         cv_line(cx + (int32_t)(fm_sinf(a0) * (float)r_shm), cy - (int32_t)(fm_cosf(a0) * (float)r_shm),
                 cx + (int32_t)(fm_sinf(a1) * (float)r_shm), cy - (int32_t)(fm_cosf(a1) * (float)r_shm),
-                en_spark_glow > 0.25f ? K_CYAN_HOT : K_GRID_HI);
+                en_spark_glow > 0.25f ? c_hot : c_ghi);
     }
     int32_t dspan = 30 + (proj.par[P_DELAY] * 70) / 100;
     int ping = (en_arp_step & 1u) != 0u;
-    cv_line(cx - dspan, cy, cx + dspan, cy, K_GRID);
-    cv_disc(cx - dspan, cy, ping ? 3 : 6, ping ? K_CYAN_HALO : K_CLU);
-    cv_disc(cx + dspan, cy, ping ? 6 : 3, ping ? K_CLU : K_CYAN_HALO);
-    if (!ping) cv_disc(cx - dspan, cy, 2, K_CLU_HOT);
-    else cv_disc(cx + dspan, cy, 2, K_CLU_HOT);
+    cv_line(cx - dspan, cy, cx + dspan, cy, c_grd);
+    cv_disc(cx - dspan, cy, ping ? 3 : 6, ping ? c_hlo : c_sec);
+    cv_disc(cx + dspan, cy, ping ? 6 : 3, ping ? c_sec : c_hlo);
+    if (!ping) cv_disc(cx - dspan, cy, 2, c_sht);
+    else cv_disc(cx + dspan, cy, 2, c_sht);
 
-    text_c(cx, 8, &FONT_XS, frz ? "CATHEDRAL FROZEN" : "DIGITAL CATHEDRAL", frz ? K_CLU : K_CYAN_HOT);
-    text_c(cx, 124, &FONT_XS, EN_DTIME_NAME[proj.par[P_DTIME]], K_DIM);
+    text_c(cx, 8, &FONT_XS, frz ? "CATHEDRAL FROZEN" : (ares ? "ARES CHAMBER" : "DIGITAL CATHEDRAL"), frz ? K_CLU : c_hot);
+    text_c(cx, 124, &FONT_XS, EN_DTIME_NAME[proj.par[P_DTIME]], c_dim);
 }
 
 static void draw_sys_page(void)
 {
     uint32_t cpu = plat_cpu_pct();
     int hp = plat_headphones();
-    cv_chamfer(8, 8, 224, 126, 6, K_PANEL, K_CYAN);
-    cv_text(18, 16, &FONT_B, "THE GRID  v" EN_VERSION, K_CYAN_HOT);
-    cv_text(18, 35, &FONT_XS, "TRON: LEGACY CINEMATIC SYNTH", K_DIM);
+    int ares = en_scene_theme(proj.scene);
+    uint16_t c_pnl = ares ? K_ARES_PANEL : K_PANEL;
+    uint16_t c_pri = ares ? K_ARES_RED : K_CYAN;
+    uint16_t c_hot = ares ? K_ARES_HOT : K_CYAN_HOT;
+    uint16_t c_ghi = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t c_dim = ares ? K_ARES_DIM : K_DIM;
+    cv_chamfer(8, 8, 224, 126, 6, c_pnl, c_pri);
+    cv_text(18, 16, &FONT_B, "THE GRID  v" EN_VERSION, c_hot);
+    cv_text(18, 35, &FONT_XS, ares ? "TRON: ARES INDUSTRIAL SYNTH" : "TRON: LEGACY CINEMATIC SYNTH", c_dim);
 
     char ct[16] = "CPU LOAD ";
     itoa_u(cpu, ct + 9);
@@ -1835,14 +1939,14 @@ static void draw_sys_page(void)
         ct[k] = 0;
     }
     cv_text(18, 55, &FONT_XS, ct, cpu > 80u ? K_CLU : K_TEXT);
-    cv_chamfer(18, 69, 204, 14, 3, K_BG, K_GRID_HI);
+    cv_chamfer(18, 69, 204, 14, 3, K_BG, c_ghi);
     {
         int32_t cw = (int32_t)(cpu > 100u ? 100u : cpu) * 198 / 100;
-        cv_rect(21, 72, cw, 8, cpu > 80u ? K_CLU : K_CYAN);
+        cv_rect(21, 72, cw, 8, cpu > 80u ? K_CLU : c_pri);
     }
 
-    cv_text(18, 92, &FONT_XS, hp == 1 ? "OUT: HEADPHONES" : "OUT: SPEAKER / LINE", K_CYAN);
-    cv_text(18, 110, &FONT_XS, "SEL:CHORD  REC:FREEZE  EDIT:NEXT", K_DIM);
+    cv_text(18, 92, &FONT_XS, hp == 1 ? "OUT: HEADPHONES" : "OUT: SPEAKER / LINE", c_pri);
+    cv_text(18, 110, &FONT_XS, "SEL:CHORD  REC:FREEZE  EDIT:NEXT", c_dim);
 }
 
 static void draw_main(void)
@@ -1870,11 +1974,24 @@ static void draw_knobs(void)
 {
     int i, now_touch = ui.touched >= 0 && plat_ms() < ui.touch_until;
     int frz = en_frozen;
-    uint32_t h = hash(2166136261u, ui.view | ((uint32_t)(now_touch ? ui.touched + 1 : 0) << 8) | ((uint32_t)frz << 16));
+    int ares = en_scene_theme(proj.scene);
+    uint32_t h = hash(2166136261u, ui.view | ((uint32_t)(now_touch ? ui.touched + 1 : 0) << 8) | ((uint32_t)frz << 16) | ((uint32_t)ares << 17));
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)(knob_get(VIEW_KNOB[ui.view][i]) + 1000));
     if (h == ui.sig[2]) return;
     ui.sig[2] = h;
+
+    uint16_t c_pnl  = ares ? K_ARES_PANEL : K_PANEL;
+    uint16_t c_gdim = ares ? K_ARES_GRID_DIM : K_GRID_DIM;
+    uint16_t c_grd  = ares ? K_ARES_GRID : K_GRID;
+    uint16_t c_ghi  = ares ? K_ARES_GRID_HI : K_GRID_HI;
+    uint16_t c_pri  = ares ? K_ARES_RED : K_CYAN;
+    uint16_t c_hot  = ares ? K_ARES_HOT : K_CYAN_HOT;
+    uint16_t c_hlo  = ares ? K_ARES_HALO : K_CYAN_HALO;
+    uint16_t c_sec  = ares ? K_STEEL : K_CLU;
+    uint16_t c_shlo = ares ? K_STEEL_HALO : K_CLU_HALO;
+    uint16_t c_shot = ares ? K_STEEL_HOT : K_CLU_HOT;
+    uint16_t c_dim  = ares ? K_ARES_DIM : K_DIM;
 
     cv_begin(240, KNB_H, K_BG);
     /* Page title strip + 7 neon pips */
@@ -1884,10 +2001,10 @@ static void draw_knobs(void)
         int32_t xd = 236 - NVIEWS * 6, xt;
         caps(t, VIEW_NAME[ui.view], sizeof t);
         xt = xd - 6 - text_w(&FONT_XS, t);
-        cv_rect(4, 5, xt - 10, 1, frz ? K_CLU_HALO : K_GRID_HI);
-        cv_text(xt, -1, &FONT_XS, t, frz ? K_CLU : K_CYAN);
+        cv_rect(4, 5, xt - 10, 1, frz ? K_CLU_HALO : c_ghi);
+        cv_text(xt, -1, &FONT_XS, t, frz ? K_CLU : c_pri);
         for (k = 0; k < NVIEWS; k++)
-            cv_rect(xd + k * 6, 3, 4, 4, k == ui.view ? (frz ? K_CLU : K_CYAN_HOT) : K_GRID);
+            cv_rect(xd + k * 6, 3, 4, 4, k == ui.view ? (frz ? K_CLU : c_hot) : c_grd);
     }
 
     for (i = 0; i < 4; i++) {
@@ -1895,31 +2012,31 @@ static void draw_knobs(void)
         int hot = now_touch && ui.touched == i;
         int32_t x = i * 60, cx = x + 30;
         char t[16];
-        uint16_t bg   = hot ? K_PANEL : K_BG;
-        uint16_t fill = hot ? K_CLU : (frz ? K_CLU : K_CYAN);
-        uint16_t halo = hot ? K_CLU_HALO : (frz ? K_CLU_HALO : K_CYAN_HALO);
+        uint16_t bg   = hot ? c_pnl : K_BG;
+        uint16_t fill = hot ? c_sec : (frz ? K_CLU : c_pri);
+        uint16_t halo = hot ? c_shlo : (frz ? K_CLU_HALO : c_hlo);
         if (k == K_NONE) continue;
-        if (i) cv_rect(x, 14, 1, 50, K_GRID_DIM);
+        if (i) cv_rect(x, 14, 1, 50, c_gdim);
         if (hot)
-            cv_chamfer(x + 2, 11, 56, 56, 4, K_PANEL, K_CLU);
+            cv_chamfer(x + 2, 11, 56, 56, 4, c_pnl, c_sec);
         knob_range(k, &lo, &hi);
         v = knob_get(k);
         caps(t, KNOB_LABEL[ui.view][i], sizeof t);
-        text_c(cx, 12, &FONT_XS, t, hot ? K_CLU_HOT : K_DIM);
+        text_c(cx, 12, &FONT_XS, t, hot ? c_shot : c_dim);
 
         if (k != K_CPU && hi - lo < 6) {
             int n = hi - lo + 1, j, pw = n > 4 ? 6 : 9, gap = 3;
             int w0 = n * (pw + gap) - gap;
             for (j = 0; j < n; j++)
-                cv_rect(cx - w0 / 2 + j * (pw + gap), 32, pw, 8, j == v - lo ? fill : K_GRID);
+                cv_rect(cx - w0 / 2 + j * (pw + gap), 32, pw, 8, j == v - lo ? fill : c_grd);
         } else if (k != K_CPU) {
             float frac = hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f;
-            neon_arc(cx, 36, 12, frac, K_GRID, fill, halo, bg, lo < 0);
+            neon_arc(cx, 36, 12, frac, c_grd, fill, halo, bg, lo < 0);
         } else {
-            neon_arc(cx, 36, 12, (float)v * 0.01f, K_GRID, v > 80 ? K_CLU : K_CYAN, halo, bg, 0);
+            neon_arc(cx, 36, 12, (float)v * 0.01f, c_grd, v > 80 ? K_CLU : c_pri, halo, bg, 0);
         }
         knob_text(k, t);
-        text_c(cx, 50, &FONT_B, t, hot ? K_CLU_HOT : K_TEXT);
+        text_c(cx, 50, &FONT_B, t, hot ? c_shot : K_TEXT);
     }
     cv_blit(0, KNB_Y);
 }

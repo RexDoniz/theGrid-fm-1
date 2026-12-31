@@ -32,6 +32,24 @@ const Color kColCluBloom (58,  20,  0,   0.45f);
 const Color kColText     (228, 250, 255);
 const Color kColDim      (92,  148, 178);
 
+/* Official TRON: Ares / NIN Industrial Palette */
+const Color kColAresSkyTop(14,  0,   4);
+const Color kColAresSkyHor(78,  6,   18);
+const Color kColAresPanel (24,  3,   8,   0.94f);
+const Color kColAresPanelHi(48, 8,   16,  0.96f);
+const Color kColAresGridDim(42, 3,   10);
+const Color kColAresGrid  (96,  6,   18);
+const Color kColAresGridHi(190, 20,  38);
+const Color kColAresRed   (255, 24,  44);
+const Color kColAresHot   (255, 204, 212);
+const Color kColAresHalo  (155, 8,   24,  0.58f);
+const Color kColAresBloom (62,  0,   12,  0.46f);
+const Color kColSteel     (206, 218, 236);
+const Color kColSteelHot  (248, 250, 255);
+const Color kColSteelHalo (96,  108, 128, 0.58f);
+const Color kColSteelBloom(34,  40,  52,  0.45f);
+const Color kColAresDim   (166, 94,  108);
+
 static constexpr float kArenaX = 12.0f;
 static constexpr float kArenaY = 74.0f;
 static constexpr float kArenaW = 936.0f;
@@ -241,8 +259,9 @@ void GridUI::handleSceneClick(int scene)
         fValues[i] = static_cast<float>(par[i]);
     fValues[P_NPARAMS + K_EXTRA_SCENE]  = static_cast<float>(scene);
     fValues[P_NPARAMS + K_EXTRA_FREEZE] = 0.0f;
+    fBank = (scene >= 8) ? 1 : 0;
     setParamFromUI(P_NPARAMS + K_EXTRA_SCENE, scene);
-    fViz.triggerBurst(kArenaW * 0.5f, LightCyclesViz::kHorizY + 46.0f, false);
+    fViz.triggerBurst(kArenaW * 0.5f, LightCyclesViz::kHorizY + 46.0f, scene >= 8);
 }
 
 void GridUI::parameterChanged(uint32_t index, float value)
@@ -251,6 +270,7 @@ void GridUI::parameterChanged(uint32_t index, float value)
         fValues[index] = value;
         if (index == P_NPARAMS + K_EXTRA_SCENE) {
             const int s = clampi(static_cast<int>(std::lround(value)), 0, EN_NSCENES - 1);
+            fBank = (s >= 8) ? 1 : 0;
             int16_t par[P_NPARAMS];
             uint16_t pool = 0;
             en_scene(s, par, &pool);
@@ -271,6 +291,7 @@ void GridUI::programLoaded(uint32_t index)
             fValues[i] = static_cast<float>(par[i]);
         fValues[P_NPARAMS + K_EXTRA_SCENE]  = static_cast<float>(index);
         fValues[P_NPARAMS + K_EXTRA_FREEZE] = 0.0f;
+        fBank = (index >= 8u) ? 1 : 0;
         repaint();
     }
 }
@@ -330,8 +351,9 @@ void GridUI::uiIdle()
         fValues[P_NPARAMS + K_EXTRA_SCENE]  = static_cast<float>(fTel.activeScene);
         fValues[P_NPARAMS + K_EXTRA_PLAY]   = static_cast<float>(fTel.playParam);
         fValues[P_NPARAMS + K_EXTRA_FREEZE] = static_cast<float>(fTel.freezeParam);
+        fBank = (fTel.activeScene >= 8) ? 1 : 0;
         if (sceneOrStateChanged)
-            fViz.triggerButtonAction(fTel.freezeParam != 0, true);
+            fViz.triggerButtonAction(fTel.freezeParam != 0 || fTel.activeScene >= 8, true);
         else
             fViz.triggerKnobAction(dir == 0 ? 1 : dir, fTel.freezeParam != 0);
         fLastParamRev = fTel.paramRev;
@@ -373,13 +395,19 @@ void GridUI::drawTopBar()
     const bool play   = (fTel.playing != 0) || (fValues[P_NPARAMS + K_EXTRA_PLAY] > 0.5f);
     const bool sync   = (fValues[P_NPARAMS + K_EXTRA_HOST_SYNC] > 0.5f);
     const bool chord  = (fValues[P_CHORDMODE] > 0.5f);
-    const Color accent    = frz ? kColClu    : kColCyan;
-    const Color accentHot = frz ? kColCluHot : kColCyanHot;
-    const Color halo      = frz ? kColCluHalo : kColCyanHalo;
-    const int curScene    = clampi(static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])), 0, EN_NSCENES - 1);
+    const int curScene = clampi(static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])), 0, EN_NSCENES - 1);
+    const bool ares    = (en_scene_theme(curScene) != 0);
+    const Color pPanel    = ares ? kColAresPanel  : kColPanel;
+    const Color pGrid     = ares ? kColAresGrid   : kColGrid;
+    const Color pGridHi   = ares ? kColAresGridHi : kColGridHi;
+    const Color pDim      = ares ? kColAresDim    : kColDim;
+    const Color pSec      = ares ? kColSteel      : kColClu;
+    const Color accent    = frz ? kColClu    : (ares ? kColAresRed : kColCyan);
+    const Color accentHot = frz ? kColCluHot : (ares ? kColAresHot : kColCyanHot);
+    const Color halo      = frz ? kColCluHalo : (ares ? kColAresHalo : kColCyanHalo);
 
     /* Top bar container */
-    drawChamferBox(12, 8, 936, 60, 8, kColPanel, halo, 1.5f);
+    drawChamferBox(12, 8, 936, 60, 8, pPanel, halo, 1.5f);
 
     /* Glowing bottom scanline */
     beginPath();
@@ -399,49 +427,69 @@ void GridUI::drawTopBar()
     text(26, 13, "THE GRID");
 
     fontFaceId(fFontReg);
-    fontSize(10.0f);
-    fillColor(kColClu);
-    text(27, 42, "TRON: LEGACY SYNTH  //  v" GRID_PLUGIN_VER_STR);
+    fontSize(9.5f);
+    fillColor(ares ? kColAresRed : kColClu);
+    text(27, 42, ares ? "TRON: ARES INDUSTRIAL  //  v" GRID_PLUGIN_VER_STR
+                      : "TRON: LEGACY SYNTH  //  v" GRID_PLUGIN_VER_STR);
 
-    /* 8 Scene selector buttons (x = 186..610, row 1: 4, row 2: 4) */
-    for (int i = 0; i < EN_NSCENES; ++i) {
-        const float bx = 188.0f + static_cast<float>(i % 4) * 102.0f;
-        const float by = 14.0f  + static_cast<float>(i / 4) * 24.0f;
-        const bool sel = (i == curScene);
-        drawChamferBox(bx, by, 97.0f, 20.0f, 4.0f,
-                       sel ? (frz ? Color(90, 32, 0, 0.92f) : Color(0, 68, 96, 0.92f)) : Color(2, 12, 22, 0.9f),
-                       sel ? accent : kColGrid, sel ? 1.5f : 1.0f);
-        char label[24];
-        std::snprintf(label, sizeof(label), "%02d %s", i + 1, en_scene_name(i));
-        fontFaceId(sel ? fFontBold : fFontReg);
-        fontSize(10.0f);
+    /* Bank switch buttons: LEGACY (01-08) / ARES (09-16) */
+    auto drawBankBtn = [&](float bx, float by, const char* lbl, bool sel, Color bc, Color bhot) {
+        drawChamferBox(bx, by, 52.0f, 20.0f, 4.0f,
+                       sel ? Color(bc, 0.28f) : Color(6, 10, 14, 0.92f),
+                       sel ? bc : pGrid, sel ? 1.5f : 1.0f);
+        fontFaceId(fFontBold);
+        fontSize(9.0f);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-        fillColor(sel ? accentHot : kColDim);
-        text(bx + 48.5f, by + 10.5f, label);
+        fillColor(sel ? bhot : pDim);
+        text(bx + 26.0f, by + 10.5f, lbl);
+    };
+    drawBankBtn(188.0f, 14.0f, "LEGACY", fBank == 0, kColCyan, kColCyanHot);
+    drawBankBtn(188.0f, 38.0f, "ARES",   fBank == 1, kColAresRed, kColAresHot);
+
+    /* 8 Scene selector buttons for the active bank (x = 246..594) */
+    for (int i = 0; i < 8; ++i) {
+        const int sc = fBank * 8 + i;
+        const float bx = 246.0f + static_cast<float>(i % 4) * 88.0f;
+        const float by = 14.0f  + static_cast<float>(i / 4) * 24.0f;
+        const bool sel = (sc == curScene);
+        const bool isAresBtn = (fBank == 1);
+        const Color sCol = isAresBtn ? kColAresRed : kColCyan;
+        const Color sHot = isAresBtn ? kColAresHot : kColCyanHot;
+        drawChamferBox(bx, by, 84.0f, 20.0f, 4.0f,
+                       sel ? (frz ? Color(90, 32, 0, 0.92f) : (isAresBtn ? Color(102, 8, 22, 0.94f) : Color(0, 68, 96, 0.92f)))
+                           : Color(isAresBtn ? 16 : 2, isAresBtn ? 4 : 12, isAresBtn ? 8 : 22, 0.9f),
+                       sel ? (frz ? kColClu : sCol) : pGrid, sel ? 1.5f : 1.0f);
+        char label[24];
+        std::snprintf(label, sizeof(label), "%02d %s", sc + 1, en_scene_name(sc));
+        fontFaceId(sel ? fFontBold : fFontReg);
+        fontSize(8.8f);
+        textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
+        fillColor(sel ? (frz ? kColCluHot : sHot) : pDim);
+        text(bx + 42.0f, by + 10.5f, label);
     }
 
     /* Transport & Action buttons (x = 606..870) */
     auto drawBtn = [&](float x, float y, float w, float h, const char* txt, bool active, Color activeCol) {
         drawChamferBox(x, y, w, h, 4.0f,
-                       active ? Color(activeCol, 0.25f) : Color(2, 12, 22, 0.92f),
-                       active ? activeCol : kColGridHi, active ? 1.6f : 1.0f);
+                       active ? Color(activeCol, 0.25f) : Color(ares ? 16 : 2, ares ? 4 : 12, ares ? 8 : 22, 0.92f),
+                       active ? activeCol : pGridHi, active ? 1.6f : 1.0f);
         fontFaceId(fFontBold);
         fontSize(11.0f);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-        fillColor(active ? kColText : kColDim);
+        fillColor(active ? kColText : pDim);
         text(x + w * 0.5f, y + h * 0.5f + 0.5f, txt);
     };
 
-    drawBtn(606, 14, 72, 20, play ? "PLAYING" : "PLAY", play, kColCyan);
+    drawBtn(606, 14, 72, 20, play ? "PLAYING" : "PLAY", play, accent);
     drawBtn(684, 14, 72, 20, "FREEZE", frz, kColClu);
-    drawBtn(762, 14, 72, 20, "NEXT", false, kColCyan);
+    drawBtn(762, 14, 72, 20, "NEXT", false, accent);
     if (isUsingNativeAudio() && supportsMIDI()) {
         const bool midiOn = isMIDIEnabled();
-        drawBtn(606, 38, 72, 20, midiOn ? "MIDI ON" : "MIDI OFF", midiOn, kColCyan);
+        drawBtn(606, 38, 72, 20, midiOn ? "MIDI ON" : "MIDI OFF", midiOn, accent);
     } else {
-        drawBtn(606, 38, 72, 20, sync ? "SYNC ON" : "SYNC OFF", sync, kColCyan);
+        drawBtn(606, 38, 72, 20, sync ? "SYNC ON" : "SYNC OFF", sync, accent);
     }
-    drawBtn(684, 38, 72, 20, chord ? "CHORD" : "POLY", chord, kColClu);
+    drawBtn(684, 38, 72, 20, chord ? "CHORD" : "POLY", chord, pSec);
     drawBtn(762, 38, 72, 20, "PANIC", false, kColClu);
 
     /* Glowing REX creator signature from app/rex_sig.h */
@@ -467,11 +515,21 @@ void GridUI::drawTopBar()
 
 void GridUI::drawArena()
 {
-    const bool frz = (fTel.frozen != 0);
-    const Color accent    = frz ? kColClu     : kColCyan;
-    const Color accentHot = frz ? kColCluHot  : kColCyanHot;
-    const Color bloom     = frz ? kColCluBloom : kColCyanBloom;
-    const Color halo      = frz ? kColCluHalo : kColCyanHalo;
+    const bool frz  = (fTel.frozen != 0);
+    const int curScene = clampi(static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])), 0, EN_NSCENES - 1);
+    const bool ares = (en_scene_theme(curScene) != 0);
+    const Color accent    = frz ? kColClu     : (ares ? kColAresRed   : kColCyan);
+    const Color accentHot = frz ? kColCluHot  : (ares ? kColAresHot   : kColCyanHot);
+    const Color bloom     = frz ? kColCluBloom : (ares ? kColAresBloom : kColCyanBloom);
+    const Color halo      = frz ? kColCluHalo : (ares ? kColAresHalo  : kColCyanHalo);
+    const Color pPanel    = ares ? kColAresPanel  : kColPanel;
+    const Color pGrid     = ares ? kColAresGrid   : kColGrid;
+    const Color pGridHi   = ares ? kColAresGridHi : kColGridHi;
+    const Color pDim      = ares ? kColAresDim    : kColDim;
+    const Color pSec      = ares ? kColSteel      : kColClu;
+    const Color pSecHot   = ares ? kColSteelHot   : kColCluHot;
+    const Color pSecHalo  = ares ? kColSteelHalo  : kColCluHalo;
+    const Color pSecBloom = ares ? kColSteelBloom : kColCluBloom;
 
     save();
     translate(kArenaX, kArenaY);
@@ -481,8 +539,8 @@ void GridUI::drawArena()
     /* 1. Atmospheric Sky Gradient */
     {
         Paint sky = linearGradient(0, 0, 0, LightCyclesViz::kHorizY,
-                                   frz ? Color(28, 10, 0) : kColSkyTop,
-                                   frz ? Color(68, 24, 0) : kColSkyHor);
+                                   frz ? Color(28, 10, 0) : (ares ? kColAresSkyTop : kColSkyTop),
+                                   frz ? Color(68, 24, 0) : (ares ? kColAresSkyHor : kColSkyHor));
         beginPath();
         rect(0, 0, kArenaW, LightCyclesViz::kHorizY);
         fillPaint(sky);
@@ -491,8 +549,8 @@ void GridUI::drawArena()
 
     /* Distant neon skyline silhouettes */
     {
-        const Color bldg = frz ? Color(32, 12, 0) : Color(0, 22, 44);
-        const Color win  = frz ? kColCluHalo : kColGridHi;
+        const Color bldg = frz ? Color(32, 12, 0) : (ares ? Color(30, 3, 9) : Color(0, 22, 44));
+        const Color win  = frz ? kColCluHalo : pGridHi;
         const float towers[][4] = {
             {44, 46, 38, 36}, {92, 28, 32, 54}, {132, 52, 44, 30}, {188, 36, 26, 46},
             {722, 40, 34, 42}, {766, 22, 42, 60}, {818, 44, 38, 38}, {866, 32, 32, 50}
@@ -593,7 +651,8 @@ void GridUI::drawArena()
     {
         const float gGlow = clampf(fTel.bassLevel * 0.7f + fTel.arpGlow * 0.8f + fViz.knobRipple * 0.6f + fViz.shockWave * 0.5f, 0.0f, 1.0f);
         const Color gCol  = frz ? Color(140, 60, 0, 0.55f + 0.35f * gGlow)
-                                : Color(0, static_cast<int>(76 + 96 * gGlow), static_cast<int>(115 + 120 * gGlow), 0.74f);
+                                : (ares ? Color(static_cast<int>(110 + 135 * gGlow), static_cast<int>(8 + 18 * gGlow), static_cast<int>(20 + 24 * gGlow), 0.76f)
+                                        : Color(0, static_cast<int>(76 + 96 * gGlow), static_cast<int>(115 + 120 * gGlow), 0.74f));
 
         strokeWidth(1.2f);
         for (int i = -8; i <= 8; ++i) {
@@ -620,8 +679,8 @@ void GridUI::drawArena()
         if (fViz.shockWave > 0.01f) {
             const float prog = 1.0f - fViz.shockWave;
             const float sy   = LightCyclesViz::kHorizY + 2.0f + prog * (kArenaH - LightCyclesViz::kHorizY - 4.0f);
-            const Color swCol = (frz || fViz.shockAmber) ? kColClu : kColCyan;
-            const Color swHot = (frz || fViz.shockAmber) ? kColCluHot : kColCyanHot;
+            const Color swCol = (frz || (!ares && fViz.shockAmber)) ? kColClu : (ares && fViz.shockAmber ? kColSteel : accent);
+            const Color swHot = (frz || (!ares && fViz.shockAmber)) ? kColCluHot : (ares && fViz.shockAmber ? kColSteelHot : accentHot);
             beginPath();
             rect(0, sy - 4.0f, kArenaW, 8.0f);
             fillColor(Color(swCol, fViz.shockWave * 0.32f));
@@ -674,8 +733,8 @@ void GridUI::drawArena()
         fill();
     };
 
-    drawBike(fViz.bike[1], kColCluBloom,  kColCluHalo,  kColClu,  kColCluHot);
-    drawBike(fViz.bike[0], kColCyanBloom, kColCyanHalo, kColCyan, kColCyanHot);
+    drawBike(fViz.bike[1], pSecBloom, pSecHalo, pSec, pSecHot);
+    drawBike(fViz.bike[0], bloom, halo, accent, accentHot);
 
     /* Derezzed Impact Diamond + Shards */
     if (fViz.sparkTtl > 0.0f) {
@@ -688,7 +747,7 @@ void GridUI::drawArena()
         lineTo(fViz.sparkX - r, fViz.sparkY);
         closePath();
         strokeWidth(2.0f);
-        strokeColor(Color((static_cast<int>(fViz.sparkTtl) & 1) ? kColClu : kColCyanHot, a));
+        strokeColor(Color((static_cast<int>(fViz.sparkTtl) & 1) ? pSec : accentHot, a));
         stroke();
     }
     for (int i = 0; i < LightCyclesViz::kNShards; ++i) {
@@ -697,14 +756,14 @@ void GridUI::drawArena()
         const float a = clampf(sh.ttl / 20.0f, 0.0f, 1.0f);
         beginPath();
         rect(sh.x - 1.5f, sh.y - 1.5f, 3.0f, 3.0f);
-        fillColor(Color(sh.isClu ? kColCluHot : kColCyanHot, a));
+        fillColor(Color(sh.isClu ? pSecHot : accentHot, a));
         fill();
     }
 
     /* 6. Corner HUD Badges (Chord, Scale, Status) */
     {
         const char* cname = fTel.chordName[0] ? fTel.chordName : "Dm";
-        drawChamferBox(12, 10, 96, 30, 5, kColPanel, accent, 1.4f);
+        drawChamferBox(12, 10, 96, 30, 5, pPanel, accent, 1.4f);
         fontFaceId(fFontBold);
         fontSize(17.0f);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
@@ -723,12 +782,12 @@ void GridUI::drawArena()
         fillColor(kColText);
         text(118, 25, sbuf);
 
-        const char* badge = frz ? "CATHEDRAL FROZEN" : (fTel.playing ? "LIGHT PULSE ACTIVE" : "STANDBY");
-        drawChamferBox(kArenaW - 156, 10, 144, 24, 4, kColPanel, frz ? kColClu : kColGridHi, 1.2f);
+        const char* badge = frz ? "CATHEDRAL FROZEN" : (fTel.playing ? (ares ? "ARES PULSE ACTIVE" : "LIGHT PULSE ACTIVE") : (ares ? "ARES STANDBY" : "STANDBY"));
+        drawChamferBox(kArenaW - 156, 10, 144, 24, 4, pPanel, frz ? kColClu : pGridHi, 1.2f);
         fontFaceId(fFontBold);
         fontSize(10.0f);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-        fillColor(frz ? kColCluHot : (fTel.playing ? kColCyanHot : kColDim));
+        fillColor(frz ? kColCluHot : (fTel.playing ? accentHot : pDim));
         text(kArenaW - 84, 22, badge);
     }
 
@@ -741,16 +800,16 @@ void GridUI::drawArena()
             const bool now    = (fTel.playing != 0) && (fTel.arpStep == static_cast<uint8_t>(s));
             beginPath();
             rect(sx, sy, 22.0f, 10.0f);
-            fillColor(now ? kColClu : (active ? Color(accent, 0.42f) : Color(10, 22, 32, 0.85f)));
+            fillColor(now ? pSec : (active ? Color(accent, 0.42f) : Color(ares ? 26 : 10, ares ? 8 : 22, ares ? 12 : 32, 0.85f)));
             fill();
             strokeWidth(1.0f);
-            strokeColor(now ? kColCluHot : (active ? accent : kColGrid));
+            strokeColor(now ? pSecHot : (active ? accent : pGrid));
             stroke();
         }
         /* Output Peak Bar */
         const float px = kArenaW - 178.0f;
         const float py = kArenaH - 19.0f;
-        drawChamferBox(px, py, 166.0f, 10.0f, 2.0f, kColBg, kColGridHi, 1.0f);
+        drawChamferBox(px, py, 166.0f, 10.0f, 2.0f, kColBg, pGridHi, 1.0f);
         const float pk = clampf(fTel.outPeak, 0.0f, 1.0f);
         if (pk > 0.01f) {
             beginPath();
@@ -779,15 +838,24 @@ void GridUI::drawKnobControl(const Control& ctl, bool hot, Color accent, Color a
     const float av    = a0 + sweep * norm;
     const bool bipolar = (lo < 0);
 
+    const int curScene = clampi(static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])), 0, EN_NSCENES - 1);
+    const bool ares = (en_scene_theme(curScene) != 0);
+    const Color pGrid    = ares ? kColAresGrid    : kColGrid;
+    const Color pGridHi  = ares ? kColAresGridHi  : kColGridHi;
+    const Color pPanelHi = ares ? kColAresPanelHi : kColPanelHi;
+    const Color pDim     = ares ? kColAresDim     : kColDim;
+    const Color pHotCol  = ares ? kColSteel       : kColClu;
+    const Color pHotTxt  = ares ? kColSteelHot    : kColCluHot;
+
     if (hot) {
-        drawChamferBox(ctl.x, ctl.y, ctl.w, ctl.h, 4.0f, Color(10, 32, 48, 0.65f), kColClu, 1.0f);
+        drawChamferBox(ctl.x, ctl.y, ctl.w, ctl.h, 4.0f, ares ? Color(48, 12, 18, 0.72f) : Color(10, 32, 48, 0.65f), pHotCol, 1.0f);
     }
 
     /* Label */
     fontFaceId(fFontBold);
     fontSize(9.5f);
     textAlign(ALIGN_CENTER | ALIGN_TOP);
-    fillColor(hot ? kColCluHot : kColDim);
+    fillColor(hot ? pHotTxt : pDim);
     text(cx, ctl.y + 3.0f, ctl.label);
 
     /* Track arc */
@@ -795,7 +863,7 @@ void GridUI::drawKnobControl(const Control& ctl, bool hot, Color accent, Color a
     arc(cx, cy, r, a0, a0 + sweep, CW);
     strokeWidth(4.5f);
     lineCap(ROUND);
-    strokeColor(kColGrid);
+    strokeColor(pGrid);
     stroke();
 
     /* Active arc */
@@ -805,20 +873,20 @@ void GridUI::drawKnobControl(const Control& ctl, bool hot, Color accent, Color a
         beginPath();
         arc(cx, cy, r, alo, ahi, CW);
         strokeWidth(6.5f);
-        strokeColor(Color(hot ? kColClu : accent, 0.30f));
+        strokeColor(Color(hot ? pHotCol : accent, 0.30f));
         stroke();
         strokeWidth(3.8f);
-        strokeColor(hot ? kColClu : accent);
+        strokeColor(hot ? pHotCol : accent);
         stroke();
     }
 
     /* Center dark dial + indicator dot */
     beginPath();
     circle(cx, cy, r - 6.0f);
-    fillColor(kColPanelHi);
+    fillColor(pPanelHi);
     fill();
     strokeWidth(1.0f);
-    strokeColor(hot ? kColClu : kColGridHi);
+    strokeColor(hot ? pHotCol : pGridHi);
     stroke();
 
     const float ix = cx + std::cos(av) * (r - 1.0f);
@@ -834,7 +902,7 @@ void GridUI::drawKnobControl(const Control& ctl, bool hot, Color accent, Color a
     fontFaceId(fFontBold);
     fontSize(11.0f);
     textAlign(ALIGN_CENTER | ALIGN_BOTTOM);
-    fillColor(hot ? kColCluHot : kColText);
+    fillColor(hot ? pHotTxt : kColText);
     text(cx, ctl.y + ctl.h - 4.0f, buf);
 }
 
@@ -843,34 +911,45 @@ void GridUI::drawSelectorControl(const Control& ctl, bool hot, Color accent, Col
     int lo, hi, def;
     getParamRange(ctl.paramIndex, lo, hi, def);
     const int val = clampi(static_cast<int>(std::lround(fValues[ctl.paramIndex])), lo, hi);
+    const int curScene = clampi(static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])), 0, EN_NSCENES - 1);
+    const bool ares = (en_scene_theme(curScene) != 0);
+    const Color pDim    = ares ? kColAresDim  : kColDim;
+    const Color pHotCol = ares ? kColSteel    : kColClu;
+    const Color pHotTxt = ares ? kColSteelHot : kColCluHot;
     char buf[20];
     formatParamValue(ctl.paramIndex, val, buf, sizeof(buf));
 
     fontFaceId(fFontBold);
     fontSize(9.5f);
     textAlign(ALIGN_CENTER | ALIGN_TOP);
-    fillColor(hot ? kColCluHot : kColDim);
+    fillColor(hot ? pHotTxt : pDim);
     text(ctl.x + ctl.w * 0.5f, ctl.y + 2.0f, ctl.label);
 
     drawChamferBox(ctl.x, ctl.y + 16.0f, ctl.w, 30.0f, 4.0f,
-                   hot ? Color(65, 26, 0, 0.9f) : Color(4, 24, 38, 0.92f),
-                   hot ? kColClu : accent, hot ? 1.5f : 1.1f);
+                   hot ? (ares ? Color(68, 12, 22, 0.92f) : Color(65, 26, 0, 0.9f))
+                       : (ares ? Color(32, 6, 12, 0.92f) : Color(4, 24, 38, 0.92f)),
+                   hot ? pHotCol : accent, hot ? 1.5f : 1.1f);
     fontFaceId(fFontBold);
     fontSize(10.5f);
     textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-    fillColor(hot ? kColCluHot : accentHot);
+    fillColor(hot ? pHotTxt : accentHot);
     text(ctl.x + ctl.w * 0.5f, ctl.y + 31.5f, buf);
 }
 
 void GridUI::drawControlDeck()
 {
     const bool frz = (fTel.frozen != 0);
-    const Color accent    = frz ? kColClu    : kColCyan;
-    const Color accentHot = frz ? kColCluHot : kColCyanHot;
+    const int curScene = clampi(static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])), 0, EN_NSCENES - 1);
+    const bool ares = (en_scene_theme(curScene) != 0);
+    const Color pPanel    = ares ? kColAresPanel  : kColPanel;
+    const Color pGrid     = ares ? kColAresGrid   : kColGrid;
+    const Color pGridHi   = ares ? kColAresGridHi : kColGridHi;
+    const Color accent    = frz ? kColClu    : (ares ? kColAresRed : kColCyan);
+    const Color accentHot = frz ? kColCluHot : (ares ? kColAresHot : kColCyanHot);
 
     struct Section { float x, w; const char* title; };
     const Section sections[5] = {
-        { 12,  204, "LEGACY PAD" },
+        { 12,  204, ares ? "ARES PAD" : "LEGACY PAD" },
         { 224, 148, "GRID BASS" },
         { 380, 148, "LIGHT PULSE" },
         { 536, 204, "DIGITAL CATHEDRAL" },
@@ -878,7 +957,7 @@ void GridUI::drawControlDeck()
     };
 
     for (const auto& s : sections) {
-        drawChamferBox(s.x, 296, s.w, 226, 7, kColPanel, frz ? kColCluHalo : kColGridHi, 1.3f);
+        drawChamferBox(s.x, 296, s.w, 226, 7, pPanel, frz ? kColCluHalo : pGridHi, 1.3f);
         fontFaceId(fFontBold);
         fontSize(10.5f);
         textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
@@ -888,7 +967,7 @@ void GridUI::drawControlDeck()
         moveTo(s.x + 8, 320);
         lineTo(s.x + s.w - 8, 320);
         strokeWidth(1.0f);
-        strokeColor(kColGrid);
+        strokeColor(pGrid);
         stroke();
     }
 
@@ -914,6 +993,17 @@ void GridUI::drawKeyboard()
     for (int i = 0; i < EN_NPAD; ++i)
         chordMask |= 1u << (fTel.chord[i] % 12u);
     const int arpPc = (fTel.arpNote > 0) ? (fTel.arpNote % 12) : -1;
+    const int curScene = clampi(static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])), 0, EN_NSCENES - 1);
+    const bool ares = (en_scene_theme(curScene) != 0);
+    const Color pPri   = ares ? kColAresRed    : kColCyan;
+    const Color pGrid  = ares ? kColAresGrid   : kColGrid;
+    const Color pGHi   = ares ? kColAresGridHi : kColGridHi;
+    const Color pSec   = ares ? kColSteel      : kColClu;
+    const Color pSHot  = ares ? kColSteelHot   : kColCluHot;
+    const Color wIdle  = ares ? Color(28, 6, 12) : Color(6, 18, 28);
+    const Color wCh    = ares ? Color(76, 10, 22) : Color(4, 52, 74);
+    const Color wArp   = ares ? Color(210, 22, 42) : Color(0, 175, 200);
+    const Color bCh    = ares ? Color(110, 14, 28) : Color(0, 84, 112);
 
     /* White keys */
     int wi = 0;
@@ -927,10 +1017,10 @@ void GridUI::drawKeyboard()
         const bool isArp = (fTel.playing != 0 && fTel.arpGlow > 0.35f && pc == arpPc);
         beginPath();
         rect(kx + 1.0f, kKbdY, ww - 2.0f, kKbdH);
-        fillColor(held ? kColClu : (isArp ? Color(0, 175, 200) : (inCh ? Color(4, 52, 74) : Color(6, 18, 28))));
+        fillColor(held ? pSec : (isArp ? wArp : (inCh ? wCh : wIdle)));
         fill();
         strokeWidth(1.0f);
-        strokeColor(held ? kColCluHot : (inCh ? kColCyan : kColGrid));
+        strokeColor(held ? pSHot : (inCh ? pPri : pGrid));
         stroke();
         ++wi;
     }
@@ -947,10 +1037,10 @@ void GridUI::drawKeyboard()
         const bool isArp = (fTel.playing != 0 && fTel.arpGlow > 0.35f && pc == arpPc);
         beginPath();
         rect(kx, kKbdY, bw, bh);
-        fillColor(held ? kColClu : (isArp ? kColCyan : (inCh ? Color(0, 84, 112) : kColBg)));
+        fillColor(held ? pSec : (isArp ? pPri : (inCh ? bCh : kColBg)));
         fill();
         strokeWidth(1.0f);
-        strokeColor(held ? kColCluHot : (inCh ? kColCyan : kColGridHi));
+        strokeColor(held ? pSHot : (inCh ? pPri : pGHi));
         stroke();
     }
 }
@@ -1049,12 +1139,30 @@ bool GridUI::onMouse(const MouseEvent& ev)
     if (ev.button != 1)
         return false;
 
-    /* Scene buttons */
-    for (int i = 0; i < EN_NSCENES; ++i) {
-        const float bx = 188.0f + static_cast<float>(i % 4) * 102.0f;
+    /* Bank switch buttons: LEGACY / ARES */
+    if (lx >= 188.0f && lx <= 240.0f && ly >= 14.0f && ly <= 34.0f) {
+        fBank = 0;
+        if (static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])) >= 8)
+            handleSceneClick(0);
+        else
+            repaint();
+        return true;
+    }
+    if (lx >= 188.0f && lx <= 240.0f && ly >= 38.0f && ly <= 58.0f) {
+        fBank = 1;
+        if (static_cast<int>(std::lround(fValues[P_NPARAMS + K_EXTRA_SCENE])) < 8)
+            handleSceneClick(8);
+        else
+            repaint();
+        return true;
+    }
+
+    /* 8 Scene buttons for the active bank */
+    for (int i = 0; i < 8; ++i) {
+        const float bx = 246.0f + static_cast<float>(i % 4) * 88.0f;
         const float by = 14.0f  + static_cast<float>(i / 4) * 24.0f;
-        if (lx >= bx && lx <= bx + 97.0f && ly >= by && ly <= by + 20.0f) {
-            handleSceneClick(i);
+        if (lx >= bx && lx <= bx + 84.0f && ly >= by && ly <= by + 20.0f) {
+            handleSceneClick(fBank * 8 + i);
             return true;
         }
     }
