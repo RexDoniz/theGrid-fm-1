@@ -181,6 +181,30 @@ int main()
         std::printf("ok  MIDI CC map (%d params lossless)\n", mapped);
     }
 
+    /* 6. Smart Chord true octave shifting (D2 -> D3 -> D4 -> D5) */
+    {
+        int16_t scPar[P_NPARAMS];
+        uint16_t scPool = 0;
+        const int notesIn[4] = { 38, 50, 62, 74 };
+        en_scene(0, scPar, &scPool);
+        for (int p = 0; p < P_NPARAMS; ++p) en_set(p, scPar[p]);
+        en_pool(scPool);
+        en_scene_load(0);
+        en_set(P_CHORDMODE, 1);
+        for (int n : notesIn) {
+            float l[256], r[256];
+            en_note_on(n, 110);
+            rs.process(l, r, 256u, 3482u);
+            if (en_chord[0] != static_cast<uint8_t>(n)) {
+                std::fprintf(stderr, "FAIL: Smart Chord octave expected %d got %d\n", n, en_chord[0]);
+                return 1;
+            }
+            en_note_off(n);
+        }
+        en_panic();
+        std::printf("ok  Smart Chord true octaves (38->50->62->74)\n");
+    }
+
     GridBridge::MidiPacket pkt;
     while (GridBridge::popMidiOut(pkt)) {}
     GridBridge::release(&ownerTag);

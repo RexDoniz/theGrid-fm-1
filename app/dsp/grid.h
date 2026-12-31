@@ -104,7 +104,8 @@ enum {
     EN_CC_PLAY   = 102, /* >=64 play, <64 standby */
     EN_CC_FREEZE = 103, /* >=64 freeze on, <64 off */
     EN_CC_NEXT   = 104, /* >=64 trigger next chord */
-    EN_CC_VIEW   = 105  /* 0..6 UI page mirror (FM-1 <-> Web Emulator) */
+    EN_CC_VIEW   = 105, /* 0..6 UI page mirror (FM-1 <-> Web Emulator) */
+    EN_CC_SCENE  = 106  /* 0..7 scene change fallback for VST3 hosts */
 };
 int en_param_cc(int param);
 int en_cc_to_param(int cc);
@@ -132,6 +133,8 @@ extern volatile uint32_t en_bars;                /* total 16th steps since start
 extern volatile uint32_t en_pulse_cnt;           /* increments on every arp/note hit (triggers Cyan turn) */
 extern volatile uint32_t en_bass_cnt;            /* increments on every bass/chord hit (triggers Clu turn) */
 extern volatile uint32_t en_spark_cnt;           /* increments on crystalline Data Spark chimes */
+extern volatile uint32_t en_key_cnt;             /* increments on every live/MIDI note-on */
+extern volatile uint8_t  en_last_key;            /* MIDI note number of last live/MIDI note-on */
 extern volatile float en_pad_level;              /* 0..1 live pad RMS/env */
 extern volatile float en_bass_level;             /* 0..1 live bass env */
 extern volatile float en_arp_glow;               /* 0..1 live arp flash */

@@ -81,6 +81,8 @@ private:
     double   fLastClickTime = 0.0;
     int      fLastClickCtrl = -1;
     uint32_t fLastParamRev  = 0u;
+    bool     fMidiRequested = false;
+    int      fPrevPar[P_NPARAMS]{};
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GridUI)
 };

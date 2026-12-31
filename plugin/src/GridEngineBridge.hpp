@@ -55,6 +55,9 @@ struct Telemetry {
     uint8_t  playParam;
     uint8_t  freezeParam;
     uint32_t paramRev;
+    uint32_t keyCnt;
+    uint8_t  lastKey;
+    uint8_t  driveParam;
 };
 
 /* Single-engine atomic ownership (app/dsp/grid.c uses static globals for FM-1 RAM parity). */
