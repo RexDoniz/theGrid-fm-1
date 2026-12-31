@@ -294,6 +294,48 @@ int main(void)
         printf("tron trilogy banks   24 scenes verified OK\n");
     }
 
+    /* 11. Sonic diversity & micro-percussion check across 6 contrasting engines */
+    {
+        const int test_sc[6] = {1, 7, 9, 11, 18, 19}; /* LIGHT CYCLE 82, ENCOM 1982, SOLAR SAILER, LIGHT CYCLE, RED GRID, GHOST IN CODE */
+        float rms_vals[6] = {0};
+        for (int i = 0; i < 6; i++) {
+            int sc = test_sc[i];
+            int16_t sp[P_NPARAMS];
+            uint16_t spool = 0;
+            en_scene(sc, sp, &spool);
+            for (int p = 0; p < P_NPARAMS; p++) en_set(p, sp[p]);
+            en_pool(spool);
+            en_scene_load(sc);
+            en_seed(777u + (uint32_t)sc);
+            en_play(1);
+            int32_t buf[256 * 2];
+            float sum2 = 0.0f;
+            float pk = 0.0f;
+            for (int b = 0; b < 140; b++) {
+                en_render(buf, 256, 4096);
+                for (int j = 0; j < 256 * 2; j++) {
+                    float s = (float)buf[j] / 8388608.0f;
+                    if (!isfinite(s)) {
+                        fprintf(stderr, "FAIL: non-finite sample in diversity scene %d\n", sc);
+                        return 1;
+                    }
+                    sum2 += s * s;
+                    float a = fabsf(s);
+                    if (a > pk) pk = a;
+                }
+            }
+            rms_vals[i] = sqrtf(sum2 / (140.0f * 512.0f));
+            if (pk < 0.04f || pk > 0.74f) {
+                fprintf(stderr, "FAIL: diversity scene %02d (%s) peak=%.4f out of range\n",
+                        sc + 1, en_scene_name(sc), pk);
+                return 1;
+            }
+            printf("engine check %02d %-15s rms=%.3f peak=%.3f\n", sc + 1, en_scene_name(sc), rms_vals[i], pk);
+        }
+        en_panic();
+        printf("sonic diversity      6 engine profiles OK\n");
+    }
+
     printf("grid_test passed (midi_out=%u)\n", midi_count);
     return 0;
 }

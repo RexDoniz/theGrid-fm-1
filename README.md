@@ -23,7 +23,7 @@ La pantalla de 240×240 incluye encendido estilo televisor CRT de los 80 (con an
 
 ## Escenas
 
-Veinticuatro escenas organizadas en tres bancos cronológicos (`01–08 TRON '82` 8-bit/Wendy Carlos en azul eléctrico/amarillo, `09–16 TRON: Legacy` en cian/ámbar y `17–24 TRON: Ares` industrial estilo Nine Inch Nails en rojo láser/acero), con progresiones de 8 acordes, 6 escalas (`Minor`, `Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y guardado independiente en flash:
+Veinticuatro escenas originales con **8 motores de síntesis dedicados**, máscaras rítmicas de 16 pasos propias y micro-percusión sintetizada opcional, organizadas en tres bancos cronológicos (`01–08 TRON '82` 8-bit/Wendy Carlos en azul eléctrico/amarillo, `09–16 TRON: Legacy` en cian/ámbar y `17–24 TRON: Ares` industrial estilo Nine Inch Nails en rojo láser/acero), 6 escalas (`Minor`, `Dorian`, `Phrygian`, `HarmMin`, `Lydian`, `PentMin`) y guardado independiente en flash:
 
 | # | Banco | Escena | Tonalidad | BPM |
 |---|---|---|---|---|

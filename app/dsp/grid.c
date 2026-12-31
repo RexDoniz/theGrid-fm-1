@@ -124,11 +124,27 @@ int en_param_from_cc(int param, int cc_val)
     return (int)info->lo + (cc_val * span + 63) / 127;
 }
 
-/* 8 TRON: Legacy scenes with 8-chord emotional journeys, voicing flavor & introspection profile:
- *   introspective: 0 = driving electronic / brass, 1 = deep contemplative / breathing strings & crystal sparks
- *   pedal_bass:    1 = holds tonic pedal under shifting upper harmonies (classic Solar Sailer / Outlands tension!)
- *   spark_prob:    0..100 probability/intensity of floating crystal Data Spark harmonics
- * Order: Cut Pul Rev Det | Pad Atk Rel Col | Pat Gat ATn | Bas Drv Gli Mod | Bpm Rt Sc ChM | Cho Dly DTm Shm | Tun MI Oct */
+/* 24 original TRON trilogy scenes (chronological: 01-08 '82, 09-16 Legacy, 17-24 Ares).
+ * 8 dedicated synthesis engines + custom 16-step rhythms + optional synthesized micro-percussion. */
+enum {
+    ENG_CHIP_ARCADE = 0,   /* 1982 NES/arcade chiptune: 12.5%/25% pulse, 4-bit stepped triangle bass, laser sparks */
+    ENG_CARLOS_ORGAN,      /* 1982 Wendy Carlos Moog/Crumar GDS additive pipe-organ harmonics & clean digital chimes */
+    ENG_MCP_RINGMOD,       /* 1982 MCP / Recognizer dark ring-modulated drone & hollow mechanical pulse */
+    ENG_LEGACY_BRASS,      /* 2010 Daft Punk CS-80 stereo supersaw brass with warm bloom */
+    ENG_LEGACY_STRINGS,    /* 2010 Adagio dual-formant bowed cyber-strings & glass celesta */
+    ENG_LEGACY_ELECTRO,    /* 2010 French electro / Derezzed resonant acid-303 bass & sharp lead */
+    ENG_ARES_INDUSTRIAL,   /* 2025 NIN wavefolder + diode grit, fuzz sub-square & clangorous metallic FM */
+    ENG_ARES_ELEGY         /* 2025 Reznor/Ross haunted lo-fi tape piano/organ & dark iron chimes */
+};
+
+enum {
+    PERC_NONE = 0,
+    PERC_8BIT,             /* NES pitch-sweep kick + 8-bit LFSR noise snare/hat */
+    PERC_ELECTRO,          /* Punchy French-house 4x4 kick + crisp filtered offbeat hat */
+    PERC_INDUSTRIAL        /* Distorted industrial sub-stomp + metallic clank snare & ticks */
+};
+
+/* Order: Cut Pul Rev Det | Pad Atk Rel Col | Pat Gat ATn | Bas Drv Gli Mod | Bpm Rt Sc ChM | Cho Dly DTm Shm | Tun MI Oct */
 static const struct {
     const char *name;
     int16_t v[P_NPARAMS];
@@ -137,109 +153,139 @@ static const struct {
     uint8_t introspective;
     uint8_t pedal_bass;
     uint8_t spark_prob;
-    uint8_t theme;           /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares / NIN (Laser Red/Steel), 2 = TRON 1982 (8-Bit Blue/Yellow) */
+    uint8_t theme;           /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares (Red/Steel), 2 = TRON '82 (Blue/Yellow) */
+    uint8_t engine;          /* ENG_* dedicated synthesis engine */
+    uint8_t chord_bars;      /* bars per chord change (1, 2, 4, 6, 8) */
+    uint16_t arp_mask;       /* custom 16-step arp rhythm mask */
+    uint16_t bass_mask;      /* custom 16-step bass groove/retrigger mask */
+    uint8_t perc_mode;       /* PERC_* optional synthesized micro-percussion */
+    uint8_t chord_arp;       /* 1 = fast C64/NES 3-note chord trill */
 } SCENES[EN_NSCENES] = {
     /* =================== BANK 1: TRON (1982) / 8-BIT & WENDY CARLOS (01-08) =================== */
-    /* 01 FLYNN ARCADE: Bright 8-bit main theme, 25% pulse arp, bouncy NES triangle bass */
+    /* 01 FLYNN ARCADE: Bright arcade cabinet groove, C64 chord trill, 8-bit percussion */
     {"FLYNN ARCADE",
-     {68, 86, 48, 44,  72, 22, 46, 0,  2, 44, 82,  80, 42, 16, 48,  112,  2, 0, 1,  36, 48, 1, 36,  0, 1, 0},
-     {0, 5, 3, 4,  0, 2, 5, 4}, {0, 1, 0, 0,  0, 2, 1, 0}, 0, 0, 52, 2},
-    /* 02 LIGHT CYCLE 82: High-speed 138 BPM arcade chase, razor 12.5% pulse & 90-degree blips */
+     {74, 88, 18, 22,  36, 10, 26, 0,  2, 38, 86,  78, 38,  8, 42,  114,  2, 0, 1,  14, 24, 0, 18,  0, 1, 0},
+     {0, 5, 3, 4,  0, 2, 5, 4}, {0, 1, 0, 0,  0, 2, 1, 0}, 0, 0, 56, 2,
+     ENG_CHIP_ARCADE, 2, 0xF5F5u, 0x5555u, PERC_8BIT, 1},
+    /* 02 LIGHT CYCLE 82: Pad-free ultra-dry 142 BPM arcade chase + octave bassline */
     {"LIGHT CYCLE 82",
-     {80, 94, 36, 52,  64, 14, 34, 0,  5, 32, 92,  88, 68, 12, 66,  138,  4, 2, 1,  28, 42, 0, 24,  0, 1, 0},
-     {0, 1, 0, 6,  5, 1, 4, 0}, {3, 0, 3, 0,  3, 1, 0, 3}, 0, 0, 38, 2},
-    /* 03 SPACE PARANOID: Flynn's arcade cabinet, punchy square lead & laser spark hits */
+     {86, 96, 10, 26,   0,  8, 18, 0,  5, 28, 94,  90, 62,  6, 58,  142,  4, 2, 1,   6, 18, 0, 10,  0, 1, 0},
+     {0, 1, 0, 6,  5, 1, 4, 0}, {3, 0, 3, 0,  3, 1, 0, 3}, 0, 0, 45, 2,
+     ENG_CHIP_ARCADE, 1, 0xFFFFu, 0xAAAAu, PERC_8BIT, 0},
+    /* 03 SPACE PARANOID: Tank shooter cabinet, syncopated pulse + chirping laser sparks */
     {"SPACE PARANOID",
-     {74, 90, 40, 48,  68, 18, 40, 0,  4, 38, 88,  84, 58, 18, 60,  128,  9, 0, 1,  32, 52, 0, 30,  0, 1, 0},
-     {0, 6, 5, 4,  0, 3, 6, 4}, {0, 0, 3, 0,  0, 1, 2, 0}, 0, 0, 46, 2},
-    /* 04 MCP TOWER: Authoritarian Master Control Program drone, dark Wendy Carlos organ pulse */
+     {76, 90, 22, 30,  42, 12, 28, 0,  4, 34, 88,  84, 52, 12, 50,  128,  9, 0, 1,  16, 36, 0, 24,  0, 1, 0},
+     {0, 6, 5, 4,  0, 3, 6, 4}, {0, 0, 3, 0,  0, 1, 2, 0}, 0, 0, 72, 2,
+     ENG_CHIP_ARCADE, 2, 0xD5B5u, 0x9595u, PERC_8BIT, 0},
+    /* 04 MCP TOWER: No arp, menacing dark ring-modulated Master Control Program drone */
     {"MCP TOWER",
-     {36, 54, 66, 62,  88, 58, 78, 0,  1, 58, 52,  92, 64, 52, 38,   82,  0, 3, 1,  52, 46, 2, 42,  0, 1, 0},
-     {0, 0, 5, 4,  0, 6, 3, 4}, {3, 2, 3, 0,  3, 1, 2, 3}, 0, 1, 44, 2},
-    /* 05 RECOGNIZER 82: Colossal geometric machinery, heavy 8-bit square sub & ominous pulse */
+     {34,  0, 68, 56,  92, 62, 80, 0,  1, 60, 48,  94, 68, 60, 36,   80,  0, 3, 1,  42, 38, 2, 34,  0, 1, 0},
+     {0, 0, 5, 4,  0, 6, 3, 4}, {3, 2, 3, 0,  3, 1, 2, 3}, 1, 1, 50, 2,
+     ENG_MCP_RINGMOD, 4, 0x0000u, 0x0001u, PERC_NONE, 0},
+    /* 05 RECOGNIZER 82: Colossal stomping geometric machine, sparse pulse & industrial clank */
     {"RECOGNIZER 82",
-     {44, 74, 58, 56,  80, 42, 62, 0,  3, 46, 66,  94, 72, 36, 54,   92,  5, 0, 1,  44, 54, 2, 32,  0, 1, 0},
-     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 0, 3, 2,  3, 1, 0, 3}, 0, 1, 36, 2},
-    /* 06 SOLAR SAILER 82: Crystalline 1982 digital synth journey & high binary bit chimes */
+     {46, 68, 48, 48,  74, 36, 56, 0,  3, 44, 62,  94, 72, 28, 48,   90,  5, 0, 1,  32, 46, 2, 22,  0, 1, 0},
+     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 0, 3, 2,  3, 1, 0, 3}, 0, 1, 34, 2,
+     ENG_MCP_RINGMOD, 4, 0x1111u, 0x1111u, PERC_INDUSTRIAL, 0},
+    /* 06 SOLAR SAILER 82: Ethereal Wendy Carlos / Crumar GDS organ gliding across the data beam */
     {"SOLAR SAILER 82",
-     {54, 48, 82, 64,  86, 72, 86, 1,  0, 66, 68,  64, 22, 54, 24,   74,  3, 4, 1,  68, 60, 3, 78,  0, 1, 0},
-     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 3,  2, 1, 2, 1}, 1, 1, 92, 2},
-    /* 07 BIT YES NO: Staccato binary blips, short rhythmic gate & chirping arcade octaves */
+     {58, 30, 84, 42,  88, 70, 88, 1,  0, 68, 64,  58, 12, 48, 18,   74,  3, 4, 1,  56, 58, 3, 76,  0, 1, 0},
+     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 3,  2, 1, 2, 1}, 1, 1, 92, 2,
+     ENG_CARLOS_ORGAN, 6, 0x4444u, 0x0001u, PERC_NONE, 0},
+    /* 07 BIT YES NO: Ultra-dry staccato binary blips + chord trill, almost zero pad */
     {"BIT YES NO",
-     {70, 92, 44, 36,  58, 16, 38, 1,  3, 26, 94,  76, 36, 14, 52,  120,  7, 1, 1,  34, 58, 1, 64,  0, 1, 0},
-     {0, 3, 4, 0,  6, 3, 5, 0}, {0, 1, 2, 0,  1, 0, 2, 1}, 0, 0, 86, 2},
-    /* 08 ENCOM 1982: Retro-epic 1982 Moog organ climax crowned with cascading 8-bit arps */
+     {78, 96, 16, 14,  14,  8, 16, 1,  3, 18, 96,  62, 24,  6, 38,  122,  7, 1, 1,   8, 44, 1, 52,  0, 1, 0},
+     {0, 3, 4, 0,  6, 3, 5, 0}, {0, 1, 2, 0,  1, 0, 2, 1}, 0, 0, 94, 2,
+     ENG_CHIP_ARCADE, 2, 0xA492u, 0x4040u, PERC_NONE, 1},
+    /* 08 ENCOM 1982: Majestic baroque Moog pipe-organ triumph */
     {"ENCOM 1982",
-     {76, 78, 70, 60,  90, 48, 74, 0,  2, 50, 78,  80, 40, 26, 44,  106,  2, 4, 1,  62, 52, 1, 68,  0, 1, 0},
-     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 78, 2},
+     {78, 56, 74, 38,  94, 42, 76, 0,  2, 54, 74,  78, 22, 20, 30,  104,  2, 4, 1,  48, 44, 1, 66,  0, 1, 0},
+     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 74, 2,
+     ENG_CARLOS_ORGAN, 4, 0x5555u, 0x0101u, PERC_NONE, 0},
 
     /* ========================== BANK 2: TRON: LEGACY (2010) (09-16) ========================== */
-    /* 09 THE GRID: Iconic majestic D minor CS-80 brass opening with deep pedal & slow rising tension */
+    /* 09 THE GRID: Iconic monumental CS-80 brass opening with deep pulse & slow tension */
     {"THE GRID",
-     {56, 52, 70, 58,  84, 58, 76, 0,  4, 48, 60,  80, 46, 36, 40,  94,  2, 0, 1,  64, 48, 1, 44,  0, 1, 0},
-     {0, 0, 5, 3,  0, 6, 5, 4}, {3, 1, 2, 1,  0, 1, 2, 3}, 0, 0, 42, 0},
-    /* 10 SOLAR SAILER: Tear-jerking introspective F#m strings, pedal bass, slow breathing swells, crystal sparks */
+     {54, 36, 72, 60,  90, 62, 78, 0,  4, 50, 56,  84, 44, 38, 36,   94,  2, 0, 1,  66, 46, 1, 46,  0, 1, 0},
+     {0, 0, 5, 3,  0, 6, 5, 4}, {3, 1, 2, 1,  0, 1, 2, 3}, 0, 0, 42, 0,
+     ENG_LEGACY_BRASS, 4, 0x1111u, 0x0001u, PERC_NONE, 0},
+    /* 10 SOLAR SAILER: Pure Adagio strings + glass celesta, zero arp, deep emotion */
     {"SOLAR SAILER",
-     {44, 24, 90, 72,  88, 82, 92, 1,  0, 74, 40,  72, 20, 66, 22,  70,  6, 0, 1,  78, 60, 3, 82,  0, 1, 0},
-     {0, 3, 5, 0,  2, 3, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 1, 1, 88, 0},
-    /* 11 SON OF FLYNN: Hypnotic Berlin-school 16th-note pulse, dotted-8th ping-pong, driving bass pump */
+     {46,  0, 90, 74,  92, 84, 94, 1,  0, 76, 38,  72, 14, 70, 20,   68,  6, 0, 1,  80, 56, 3, 84,  0, 1, 0},
+     {0, 3, 5, 0,  2, 3, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 1, 1, 92, 0,
+     ENG_LEGACY_STRINGS, 6, 0x0000u, 0x0001u, PERC_NONE, 0},
+    /* 11 SON OF FLYNN: Hypnotic Berlin-school electro + punchy 4x4 French kick */
     {"SON OF FLYNN",
-     {64, 86, 58, 50,  62, 36, 58, 0,  4, 42, 78,  78, 54, 20, 66, 118,  2, 1, 1,  56, 66, 1, 30,  0, 1, 0},
-     {0, 6, 3, 5,  0, 2, 6, 4}, {0, 1, 2, 1,  3, 2, 1, 0}, 0, 0, 34, 0},
-    /* 12 LIGHT CYCLE: High-octane Derezzed chase in E Phrygian, razor resonance, fierce saturated bass */
+     {68, 92, 42, 42,  38, 22, 44, 0,  4, 38, 82,  82, 58, 14, 74,  118,  2, 1, 1,  42, 64, 1, 24,  0, 1, 0},
+     {0, 6, 3, 5,  0, 2, 6, 4}, {0, 1, 2, 1,  3, 2, 1, 0}, 0, 0, 28, 0,
+     ENG_LEGACY_ELECTRO, 2, 0xF77Fu, 0x5555u, PERC_ELECTRO, 0},
+    /* 12 LIGHT CYCLE: Dry acid-303 bass chase + sharp electro club beat */
     {"LIGHT CYCLE",
-     {76, 92, 46, 74,  68, 22, 44, 0,  5, 34, 88,  88, 80, 16, 78, 126,  4, 2, 1,  48, 46, 0, 18,  0, 1, 0},
-     {0, 1, 0, 5,  6, 1, 4, 0}, {3, 0, 3, 2,  1, 0, 3, 3}, 0, 0, 15, 0},
-    /* 13 ENCOM: Crisp mainframe cybernetics, crystalline harmonic pings, wide Juno stereo field */
+     {80, 96, 22, 58,  22, 12, 26, 0,  5, 28, 92,  92, 84, 10, 86,  128,  4, 2, 1,  26, 36, 0, 12,  0, 1, 0},
+     {0, 1, 0, 5,  6, 1, 4, 0}, {3, 0, 3, 2,  1, 0, 3, 3}, 0, 0, 14, 0,
+     ENG_LEGACY_ELECTRO, 1, 0xDD7Du, 0xAAAAu, PERC_ELECTRO, 0},
+    /* 13 ENCOM: Crisp mainframe cybernetics, balanced brass + gentle electro groove */
     {"ENCOM",
-     {60, 76, 68, 54,  68, 48, 68, 1,  2, 56, 72,  66, 34, 26, 46, 108,  9, 0, 1,  76, 60, 1, 56,  0, 1, 0},
-     {0, 2, 5, 4,  0, 3, 6, 4}, {1, 2, 1, 0,  2, 1, 2, 3}, 0, 0, 64, 0},
-    /* 14 OUTLANDS: Vast dark brooding wasteland, deep ominous cello/brass swells, cavernous reverberation */
+     {62, 80, 62, 52,  62, 42, 62, 1,  2, 52, 74,  68, 30, 22, 52,  108,  9, 0, 1,  74, 62, 1, 56,  0, 1, 0},
+     {0, 2, 5, 4,  0, 3, 6, 4}, {1, 2, 1, 0,  2, 1, 2, 3}, 0, 0, 64, 0,
+     ENG_LEGACY_BRASS, 2, 0xB7B7u, 0x1111u, PERC_ELECTRO, 0},
+    /* 14 OUTLANDS: Vast dark brooding wasteland, 8-bar swells, zero arp */
     {"OUTLANDS",
-     {34, 18, 88, 70,  88, 80, 90, 0,  3, 68, 34,  90, 58, 74, 26,  76,  0, 3, 1,  62, 54, 4, 52,  0, 1, 0},
-     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 1, 3, 2,  1, 2, 3, 3}, 1, 1, 58, 0},
-    /* 15 SEA OF SIM: Weightless meditative glass cathedral in Eb Lydian, maximum shimmer & floating sparks */
+     {30,  0, 88, 72,  90, 86, 94, 0,  3, 70, 32,  92, 52, 78, 24,   70,  0, 3, 1,  64, 52, 4, 56,  0, 1, 0},
+     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 1, 3, 2,  1, 2, 3, 3}, 1, 1, 54, 0,
+     ENG_LEGACY_STRINGS, 8, 0x0000u, 0x0001u, PERC_NONE, 0},
+    /* 15 SEA OF SIM: Weightless crystal shimmer levitation, minimal bass, zero arp */
     {"SEA OF SIM",
-     {48, 30, 94, 78,  90, 88, 95, 1,  0, 78, 44,  54, 14, 72, 18,  64,  3, 4, 1,  84, 66, 4, 92,  0, 1, 0},
-     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 2,  3, 1, 2, 1}, 1, 1, 95, 0},
-    /* 16 FLYNN LIVES: Glorious emotional sunrise climax in G Lydian, soaring brass & sparkling arpeggios */
+     {50,  0, 95, 82,  92, 90, 96, 1,  0, 80, 42,  30,  8, 76, 16,   62,  3, 4, 1,  88, 66, 4, 96,  0, 1, 0},
+     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 2,  3, 1, 2, 1}, 1, 1, 98, 0,
+     ENG_LEGACY_STRINGS, 6, 0x0000u, 0x0001u, PERC_NONE, 0},
+    /* 16 FLYNN LIVES: Glorious emotional sunrise brass finale */
     {"FLYNN LIVES",
-     {72, 66, 78, 70,  90, 58, 82, 0,  4, 54, 68,  78, 42, 30, 48, 102,  7, 4, 1,  72, 54, 1, 72,  0, 1, 0},
-     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 76, 0},
+     {74, 68, 78, 70,  94, 54, 84, 0,  4, 56, 70,  78, 38, 28, 44,  102,  7, 4, 1,  74, 54, 1, 76,  0, 1, 0},
+     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 80, 0,
+     ENG_LEGACY_BRASS, 4, 0xF5F5u, 0x0101u, PERC_NONE, 0},
 
     /* =================== BANK 3: TRON: ARES (2025) / NINE INCH NAILS (17-24) =================== */
-    /* 17 ARES PROTOCOL: Industrial C# Phrygian assault, fuzz sub-bass, metallic square pulse */
+    /* 17 ARES PROTOCOL: Syncopated industrial wavefolder assault + sub-stomp percussion */
     {"ARES PROTOCOL",
-     {66, 84, 54, 62,  76, 26, 52, 0,  4, 38, 86,  90, 86, 22, 72,  122,  1, 2, 1,  50, 52, 1, 34,  0, 1, 0},
-     {0, 1, 0, 5,  0, 1, 4, 1}, {3, 0, 3, 2,  3, 0, 1, 0}, 0, 0, 32, 1},
-    /* 18 DILLINGER: Brooding Reznor/Ross F minor dread, crushing sub-pedal, suffocating filter sweep */
+     {68, 86, 28, 56,  48, 18, 38, 0,  4, 34, 88,  92, 90, 16, 76,  122,  1, 2, 1,  32, 42, 1, 24,  0, 1, 0},
+     {0, 1, 0, 5,  0, 1, 4, 1}, {3, 0, 3, 2,  3, 0, 1, 0}, 0, 0, 32, 1,
+     ENG_ARES_INDUSTRIAL, 2, 0xD55Du, 0x9249u, PERC_INDUSTRIAL, 0},
+    /* 18 DILLINGER: Slow suffocating corporate dread & distant industrial machinery */
     {"DILLINGER",
-     {38, 42, 72, 68,  86, 62, 78, 0,  1, 56, 48,  92, 72, 58, 42,   86,  5, 0, 1,  62, 56, 2, 46,  0, 1, 0},
-     {0, 0, 5, 4,  0, 6, 3, 4}, {3, 1, 2, 3,  3, 2, 1, 3}, 0, 1, 48, 1},
-    /* 19 RED GRID: Relentless 132 BPM laser chase in D Phrygian, razor DEREZZ & brutal diode drive */
+     {36, 32, 58, 66,  86, 60, 76, 0,  1, 52, 46,  94, 78, 56, 42,   84,  5, 0, 1,  52, 48, 2, 40,  0, 1, 0},
+     {0, 0, 5, 4,  0, 6, 3, 4}, {3, 1, 2, 3,  3, 2, 1, 3}, 0, 1, 44, 1,
+     ENG_ARES_INDUSTRIAL, 4, 0x1010u, 0x1001u, PERC_INDUSTRIAL, 0},
+    /* 19 RED GRID: Ultra-dry 134 BPM laser fury, wavefolded bass & full industrial beat */
     {"RED GRID",
-     {78, 94, 42, 70,  70, 18, 40, 0,  5, 32, 92,  90, 94, 14, 82,  132,  2, 2, 1,  44, 48, 0, 22,  0, 1, 0},
-     {0, 1, 6, 1,  0, 5, 4, 1}, {3, 0, 3, 0,  3, 2, 0, 3}, 0, 0, 24, 1},
-    /* 20 GHOST IN CODE: Melancholic industrial elegy (A Warm Place / Hurt) in A HarmMin, iron chimes */
+     {82, 96, 16, 62,  18, 10, 24, 0,  5, 26, 94,  94, 96, 10, 86,  134,  2, 2, 1,  20, 34, 0, 14,  0, 1, 0},
+     {0, 1, 6, 1,  0, 5, 4, 1}, {3, 0, 3, 0,  3, 2, 0, 3}, 0, 0, 22, 1,
+     ENG_ARES_INDUSTRIAL, 1, 0xFFFFu, 0xAAAAu, PERC_INDUSTRIAL, 0},
+    /* 20 GHOST IN CODE: Fragile lo-fi tape piano & iron chimes, zero arp, zero beat */
     {"GHOST IN CODE",
-     {42, 22, 92, 76,  88, 84, 94, 1,  0, 74, 38,  70, 36, 70, 24,   68,  9, 3, 1,  78, 62, 3, 78,  0, 1, 0},
-     {0, 5, 3, 4,  0, 6, 5, 4}, {1, 2, 1, 3,  2, 1, 2, 3}, 1, 1, 90, 1},
-    /* 21 ZERO DAY: Cold mechanical mainframe intrusion in E Phrygian, hypnotic octave machine pulse */
+     {42,  0, 86, 62,  92, 32, 92, 1,  0, 72, 36,  54, 18, 62, 18,   66,  9, 3, 1,  62, 58, 3, 76,  0, 1, 0},
+     {0, 5, 3, 4,  0, 6, 5, 4}, {1, 2, 1, 3,  2, 1, 2, 3}, 1, 1, 92, 1,
+     ENG_ARES_ELEGY, 6, 0x0000u, 0x0001u, PERC_NONE, 0},
+    /* 21 ZERO DAY: Cold mechanical mainframe intrusion, tight syncopated pulse */
     {"ZERO DAY",
-     {58, 84, 58, 56,  72, 32, 56, 0,  3, 40, 82,  86, 78, 24, 64,  114,  4, 2, 1,  54, 64, 1, 38,  0, 1, 0},
-     {0, 1, 0, 6,  5, 1, 4, 0}, {0, 3, 1, 2,  3, 0, 2, 3}, 0, 1, 42, 1},
-    /* 22 BLACK ICE: Vast abyssal G minor drone, wide detuned industrial strings & dark cavernous tank */
+     {62, 90, 28, 44,  28, 18, 34, 0,  3, 30, 86,  86, 82, 16, 68,  116,  4, 2, 1,  28, 56, 1, 28,  0, 1, 0},
+     {0, 1, 0, 6,  5, 1, 4, 0}, {0, 3, 1, 2,  3, 0, 2, 3}, 0, 1, 40, 1,
+     ENG_ARES_INDUSTRIAL, 2, 0xB56Du, 0x5555u, PERC_INDUSTRIAL, 0},
+    /* 22 BLACK ICE: Vast abyssal 8-bar dark tape drone, zero arp, zero beat */
     {"BLACK ICE",
-     {40, 26, 90, 86,  90, 88, 94, 1,  2, 70, 42,  82, 48, 78, 28,   74,  7, 0, 1,  84, 64, 4, 82,  0, 1, 0},
-     {0, 3, 5, 2,  0, 6, 4, 0}, {2, 1, 3, 2,  1, 2, 3, 1}, 1, 1, 86, 1},
-    /* 23 MACHINE GOD: Monolithic B Phrygian wall-of-sound, maximum overdrive & huge crimson cathedral */
+     {34,  0, 92, 82,  92, 90, 96, 1,  2, 70, 38,  84, 38, 82, 26,   72,  7, 0, 1,  82, 64, 4, 84,  0, 1, 0},
+     {0, 3, 5, 2,  0, 6, 4, 0}, {2, 1, 3, 2,  1, 2, 3, 1}, 1, 1, 88, 1,
+     ENG_ARES_ELEGY, 8, 0x0000u, 0x0001u, PERC_NONE, 0},
+    /* 23 MACHINE GOD: Massive wall-of-sound industrial stomp + crimson cathedral */
     {"MACHINE GOD",
-     {68, 88, 76, 74,  88, 38, 70, 0,  4, 44, 84,  94, 92, 26, 74,  126, 11, 2, 1,  60, 56, 1, 62,  0, 1, 0},
-     {0, 1, 5, 4,  0, 6, 1, 4}, {3, 0, 2, 3,  3, 1, 0, 3}, 0, 0, 50, 1},
-    /* 24 RED SUNRISE: Cathartic apocalyptic finale in C HarmMin, soaring saturated brass & iron shimmer */
+     {72, 90, 64, 74,  86, 30, 64, 0,  4, 40, 88,  96, 96, 20, 78,  126, 11, 2, 1,  52, 50, 1, 56,  0, 1, 0},
+     {0, 1, 5, 4,  0, 6, 1, 4}, {3, 0, 2, 3,  3, 1, 0, 3}, 0, 0, 48, 1,
+     ENG_ARES_INDUSTRIAL, 2, 0xF77Fu, 0x5555u, PERC_INDUSTRIAL, 0},
+    /* 24 RED SUNRISE: Cathartic apocalyptic finale, saturated elegy keys + iron shimmer */
     {"RED SUNRISE",
-     {72, 68, 86, 76,  92, 60, 88, 0,  2, 54, 72,  82, 64, 34, 52,   98,  0, 3, 1,  78, 58, 1, 84,  0, 1, 0},
-     {0, 5, 3, 6,  0, 5, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 0, 0, 78, 1},
+     {72, 56, 84, 70,  94, 52, 88, 0,  2, 56, 68,  80, 56, 34, 46,   96,  0, 3, 1,  74, 56, 1, 84,  0, 1, 0},
+     {0, 5, 3, 6,  0, 5, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 0, 0, 82, 1,
+     ENG_ARES_ELEGY, 4, 0x5555u, 0x0101u, PERC_NONE, 0},
 };
 
 const char *en_scene_name(int i) { return SCENES[(unsigned)i < EN_NSCENES ? i : 0].name; }
@@ -513,7 +559,57 @@ static struct {
     uint8_t gate;
     uint32_t gate_rem;
     uint8_t accent;
+    uint32_t trill_cnt;
+    uint8_t trill_idx;
+    float trill_f[3];
 } arp;
+
+/* Optional synthesized micro-percussion (zero samples: NES / French Electro / Industrial) */
+static struct {
+    float k_ph, k_freq, k_env;
+    float n_env, n_hp_x, n_hp_y, n_tone, n_ph;
+    float k_gain, n_gain;
+    uint32_t lfsr;
+    uint8_t is_snare;
+} perc;
+
+static void perc_clear(void)
+{
+    perc.k_ph = perc.k_freq = perc.k_env = 0.0f;
+    perc.n_env = perc.n_hp_x = perc.n_hp_y = perc.n_tone = perc.n_ph = 0.0f;
+    perc.k_gain = perc.n_gain = 0.0f;
+    perc.lfsr = 0xACE1u;
+    perc.is_snare = 0;
+}
+
+static void perc_trigger(int mode, int s)
+{
+    int kick = 0, snare = 0, hat = 0;
+    if (mode == PERC_8BIT) {
+        kick  = (s == 0 || s == 8 || (s == 10 && par[P_TEMPO] >= 130));
+        snare = (s == 4 || s == 12);
+        hat   = (s & 1) == 0 && !kick && !snare;
+        if (kick)  { perc.k_freq = 148.0f; perc.k_env = 1.0f; perc.k_gain = 0.34f; }
+        if (snare) { perc.n_env = 1.0f; perc.n_gain = 0.24f; perc.is_snare = 1; perc.n_tone = 190.0f; }
+        else if (hat) { perc.n_env = 0.55f; perc.n_gain = 0.12f; perc.is_snare = 0; }
+    } else if (mode == PERC_ELECTRO) {
+        kick  = (s == 0 || s == 4 || s == 8 || s == 12);
+        hat   = (s == 2 || s == 6 || s == 10 || s == 14);
+        if (kick) { perc.k_freq = 162.0f; perc.k_env = 1.0f; perc.k_gain = 0.38f; }
+        if (hat)  { perc.n_env = 0.80f; perc.n_gain = 0.18f; perc.is_snare = 0; }
+    } else if (mode == PERC_INDUSTRIAL) {
+        kick  = (s == 0 || s == 6 || s == 8 || s == 12);
+        snare = (s == 4 || s == 12);
+        hat   = !kick && !snare && ((s & 1) == 0 || s == 15);
+        if (kick)  { perc.k_freq = 132.0f; perc.k_env = 1.0f; perc.k_gain = 0.38f; }
+        if (snare) { perc.n_env = 1.0f; perc.n_gain = 0.26f; perc.is_snare = 1; perc.n_tone = 520.0f; }
+        else if (hat) { perc.n_env = 0.50f; perc.n_gain = 0.14f; perc.is_snare = 0; }
+    }
+    if (kick) {
+        perc.k_ph = 0.0f;
+        en_bass_cnt++;
+    }
+}
 
 static void arp_midi_off(void)
 {
@@ -793,12 +889,15 @@ static void fx_clear(void)
 /* ------------------------------------------- Data Sparks (crystal FM) --- */
 static void trigger_spark(int midi_note)
 {
-    int th = SCENES[cur_scene].theme;
+    int eng = SCENES[cur_scene].engine;
     spark_v_t *v = &spk[spk_rr];
     spk_rr = (spk_rr + 1) % NSPK;
-    if (th == 1) {
-        while (midi_note < 60) midi_note += 12;
-        while (midi_note > 84) midi_note -= 12;
+    if (eng == ENG_ARES_INDUSTRIAL || eng == ENG_ARES_ELEGY) {
+        while (midi_note < 56) midi_note += 12;
+        while (midi_note > 80) midi_note -= 12;
+    } else if (eng == ENG_MCP_RINGMOD) {
+        while (midi_note < 48) midi_note += 12;
+        while (midi_note > 72) midi_note -= 12;
     } else {
         while (midi_note < 72) midi_note += 12;
         while (midi_note > 96) midi_note -= 12;
@@ -807,10 +906,11 @@ static void trigger_spark(int midi_note)
     v->ph_c = 0.0f;
     v->ph_m = 0.0f;
     v->dt_c = f * (1.0f / EN_SR);
-    /* Legacy: glassy celesta/bell (2.0 / 3.005); Ares/NIN: iron inharmonics; 1982: binary octave blips */
-    if (th == 1)
+    if (eng == ENG_ARES_INDUSTRIAL || eng == ENG_ARES_ELEGY)
         v->dt_m = v->dt_c * ((frand() > 0.45f) ? 1.414f : 2.756f);
-    else if (th == 2)
+    else if (eng == ENG_MCP_RINGMOD)
+        v->dt_m = v->dt_c * 1.3348f;
+    else if (eng == ENG_CHIP_ARCADE)
         v->dt_m = v->dt_c * ((frand() > 0.50f) ? 2.0f : 4.0f);
     else
         v->dt_m = v->dt_c * ((frand() > 0.45f) ? 2.0f : 3.005f);
@@ -959,7 +1059,10 @@ static void update_arp_mask(void)
         0xFFFFu, 0xFFFFu, 0xFFFFu, 0xAAAAu, 0xF77Fu, 0xDD7Du,
     };
     int p = par[P_ARPPAT];
-    en_arp_mask = MASKS[(unsigned)p < EN_NARPPAT ? p : 0];
+    if (p == SCENES[cur_scene].v[P_ARPPAT] && SCENES[cur_scene].arp_mask != 0u)
+        en_arp_mask = SCENES[cur_scene].arp_mask;
+    else
+        en_arp_mask = MASKS[(unsigned)p < EN_NARPPAT ? p : 0];
 }
 
 static void update_timing(void)
@@ -1079,8 +1182,8 @@ static void step_sixteenth(void)
     en_arp_step = (uint8_t)s;
     en_bars = step_cnt;
 
-    /* Auto chord progression: 4 bars on energetic scenes, 6 bars (96 sixteenths) on introspective pieces */
-    uint32_t chord_len = intro ? 96u : 64u;
+    /* Per-scene chord duration in 16th steps (1, 2, 4, 6 or 8 bars!) */
+    uint32_t chord_len = (uint32_t)(SCENES[cur_scene].chord_bars > 0 ? SCENES[cur_scene].chord_bars : 4) * 16u;
     if (en_playing && !en_frozen) {
         if (held_cnt == 0) {
             if (user_override) {
@@ -1098,6 +1201,23 @@ static void step_sixteenth(void)
     if ((s & 3) == 0) {
         pump_phase = 0.0f;
         if (s == 0) en_bass_cnt++;
+    }
+
+    /* Per-scene bass groove retrigger & octave jump on driving chase scenes */
+    if (en_playing && !en_frozen && held_cnt == 0 && s != 0 && ((SCENES[cur_scene].bass_mask >> s) & 1u)) {
+        int b_oct = (SCENES[cur_scene].bass_mask == 0xAAAAu && (s & 1) &&
+                     (SCENES[cur_scene].engine == ENG_LEGACY_ELECTRO || SCENES[cur_scene].engine == ENG_CHIP_ARCADE ||
+                      SCENES[cur_scene].engine == ENG_ARES_INDUSTRIAL)) ? 12 : 0;
+        int bn = (int)bass.note + b_oct;
+        if (bn > 60) bn -= 12;
+        bass.freq_t = m2f((float)bn);
+        bass.fenv = (s & 3) == 0 ? 1.0f : 0.78f;
+    }
+
+    /* Optional synthesized micro-percussion (zero samples) */
+    if (en_playing && !en_frozen && SCENES[cur_scene].perc_mode != PERC_NONE &&
+        (par[P_PULSE] > 10 || par[P_BASS] > 10)) {
+        perc_trigger(SCENES[cur_scene].perc_mode, s);
     }
 
     /* Sparse crystalline Data Sparks floating in introspective / spacious scenes */
@@ -1127,10 +1247,12 @@ static void step_sixteenth(void)
         }
     }
 
-    /* Introspective scenes naturally thin out the pulse to half-time / floating 8ths when Pulse knob is low */
+    /* Per-scene custom 16-step rhythm mask rest support */
+    int use_scene_mask = (par[P_ARPPAT] == SCENES[cur_scene].v[P_ARPPAT] && SCENES[cur_scene].arp_mask != 0u);
+    int mask_rest = use_scene_mask && (((SCENES[cur_scene].arp_mask >> s) & 1u) == 0u);
     int skip_intro = intro && (par[P_PULSE] < 45) && ((s & 1) != 0);
 
-    if (en_playing && par[P_PULSE] > 0 && !skip_intro) {
+    if (en_playing && par[P_PULSE] > 0 && !skip_intro && !mask_rest) {
         int idx = 0;
         switch (pat) {
         case 0:
@@ -1188,6 +1310,15 @@ static void step_sixteenth(void)
             float gfrac = (float)par[P_GATE] * 0.01f;
             arp.gate_rem = (uint32_t)(step_len * (intro ? gfrac * 1.4f : gfrac));
             if (arp.gate_rem < 128u) arp.gate_rem = 128u;
+            if (SCENES[cur_scene].chord_arp && n_pool >= 3) {
+                arp.trill_f[0] = m2f((float)note_out);
+                arp.trill_f[1] = m2f((float)(note_out + (pool[1] - pool[0])));
+                arp.trill_f[2] = m2f((float)(note_out + (pool[2] - pool[0])));
+                arp.trill_cnt = 960u;
+                arp.trill_idx = 0u;
+            } else {
+                arp.trill_cnt = 0u;
+            }
             en_arp_note = (uint8_t)note_out;
             en_arp_glow = accent ? 1.0f : 0.72f;
             en_pulse_cnt++;
@@ -1199,6 +1330,9 @@ static void step_sixteenth(void)
             arp.gate = 0;
             arp_midi_off();
         }
+    } else if (mask_rest || skip_intro || par[P_PULSE] <= 0) {
+        arp.gate = 0;
+        arp_midi_off();
     }
     step_cnt++;
 }
@@ -1282,6 +1416,8 @@ static void drain(void)
             auto_bar_steps = 0;
             user_override = 0;
             en_frozen = 0;
+            perc_clear();
+            update_arp_mask();
             if (!en_playing)
                 arp.gate = 0;
             advance_auto_chord(en_playing ? 1 : 0);
@@ -1305,6 +1441,7 @@ static void drain(void)
             bass.gate = 0; bass.env = 0.0f;
             arp.gate = 0; arp.env = 0.0f;
             arp_midi_off();
+            perc_clear();
             fx_clear();
             break;
         }
@@ -1411,6 +1548,9 @@ void en_init(void)
     arp.lp.ic1eq = arp.lp.ic2eq = 0.0f;
     arp.gate = 0;
     arp.midi_note = 0;
+    arp.trill_cnt = 0u;
+    arp.trill_idx = 0u;
+    perc_clear();
     advance_auto_chord(0);
 }
 
@@ -1546,10 +1686,12 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     float det_spread = 0.0014f + 0.0120f * sm_detune * sm_detune;
     int is_strings = par[P_PADCOLOR] != 0;
     int th = SCENES[cur_scene].theme;
+    int eng = SCENES[cur_scene].engine;
     int ares = (th == 1);
     int is_82 = (th == 2);
-    float pad_qmix = is_82 ? (0.22f + 0.38f * ((float)par[P_DRIVE] * 0.01f)) : 0.0f;
-    float pad_grit = ares ? (0.25f + 0.75f * ((float)par[P_DRIVE] * 0.01f)) : 0.0f;
+    float pad_qmix = (eng == ENG_CHIP_ARCADE) ? (0.28f + 0.40f * ((float)par[P_DRIVE] * 0.01f)) : 0.0f;
+    float pad_grit = (eng == ENG_ARES_INDUSTRIAL) ? (0.45f + 0.55f * ((float)par[P_DRIVE] * 0.01f))
+                   : (ares ? (0.18f + 0.52f * ((float)par[P_DRIVE] * 0.01f)) : 0.0f);
     float pad_grit_g = 1.0f + 1.35f * pad_grit;
     float pad_grit_dc = ares ? fm_tanhf(0.14f * pad_grit * pad_grit_g) : 0.0f;
     float base_cut_hz = 155.0f * fm_exp2f(sm_cutoff * 6.0f + lfo * mod_amt * 0.50f + tide * (intro ? 0.42f : 0.18f));
@@ -1613,29 +1755,55 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
 
             raw = (s0 * 0.44f + s1 * 0.32f + s2 * 0.32f);
-            if (is_82) {
+            st_bias = (s1 - s2) * 0.16f * sm_detune; /* stereo supersaw width! */
+            if (eng == ENG_CARLOS_ORGAN) {
+                /* 1982 Wendy Carlos / Crumar GDS additive pipe-organ harmonics (zero supersaw!) */
+                float o0 = fm_sin_turns(ph0) * 0.44f + fm_sin_turns(ph0 * 2.0f) * 0.26f
+                         + fm_sin_turns(ph0 * 3.0f) * 0.18f + fm_sin_turns(ph0 * 4.0f) * 0.12f;
+                float o1 = fm_sin_turns(ph1) * 0.55f + fm_sin_turns(ph1 * 2.0f) * 0.30f;
+                float o2 = fm_sin_turns(ph2) * 0.55f + fm_sin_turns(ph2 * 2.0f) * 0.30f;
+                raw = o0 * 0.58f + (o1 + o2) * 0.24f;
+                st_bias = (o1 - o2) * 0.20f * sm_detune;
+            } else if (eng == ENG_MCP_RINGMOD) {
+                /* Menacing Master Control Program ring-modulated hollow drone */
+                float sq0 = (ph0 < 0.5f ? 0.80f : -0.80f) + poly_blep(ph0, dt0)
+                          - poly_blep(ph0 < 0.5f ? ph0 + 0.5f : ph0 - 0.5f, dt0);
+                float rm = s0 * fm_sin_turns(ph1 * 1.498f);
+                raw = rm * 0.58f + sq0 * 0.44f;
+            } else if (eng == ENG_ARES_ELEGY) {
+                /* Haunted Reznor/Ross lo-fi tape piano / warm organ (soft triangle + octave sine) */
+                float tri0 = 4.0f * fm_fabsf(ph0 - 0.5f) - 1.0f;
+                raw = tri0 * 0.56f + fm_sin_turns(ph0) * 0.30f + fm_sin_turns(ph0 * 2.0f) * 0.14f;
+                st_bias = (s1 - s2) * 0.08f * sm_detune;
+            } else if (eng == ENG_CHIP_ARCADE) {
+                /* Crisp 1982 arcade 25% + 12.5% pulse voices */
                 float p25 = (ph0 < 0.25f ? 0.85f : -0.85f) + poly_blep(ph0, dt0)
                           - poly_blep(ph0 < 0.25f ? ph0 + 0.75f : ph0 - 0.25f, dt0);
-                raw = raw * 0.48f + p25 * 0.52f;
-            }
-            st_bias = (s1 - s2) * 0.16f * sm_detune; /* stereo supersaw width! */
-            if (is_strings) {
+                float p12 = (ph1 < 0.125f ? 0.75f : -0.75f) + poly_blep(ph1, dt1)
+                          - poly_blep(ph1 < 0.125f ? ph1 + 0.875f : ph1 - 0.125f, dt1);
+                raw = p25 * 0.62f + p12 * 0.38f;
+            } else if (is_strings) {
                 float so = (2.0f * pho - 1.0f) - poly_blep(pho, dto);
                 pho += dto; if (pho >= 1.0f) pho -= 1.0f;
                 raw = raw * 0.80f + so * (0.24f * sm_detune);
             }
             flt = svf_lp(&pv->lp, raw, g_lp, pad_k);
-            if (is_strings) {
+            if (is_strings && eng == ENG_LEGACY_STRINGS) {
                 float b1 = svf_bp(&pv->form1, flt, g_f1, 1.10f);
                 float b2 = svf_bp(&pv->form2, flt, g_f2, 0.95f);
                 flt = flt * 0.68f + b1 * 0.28f + b2 * 0.26f;
             }
-            if (ares) {
-                /* DC-balanced asymmetric tape/diode grit for TRON: Ares industrial warmth */
-                flt = (fm_tanhf((flt + 0.14f * pad_grit) * pad_grit_g) - pad_grit_dc) * 0.78f;
-            } else if (is_82) {
-                /* Gentle 5-bit staircase quantization for 1982 Wendy Carlos / Crumar GDS character */
-                float q = fm_floorf(flt * 14.0f + 0.5f) * (1.0f / 14.0f);
+            if (eng == ENG_ARES_INDUSTRIAL) {
+                /* NIN wavefolder + DC-balanced asymmetric diode grit */
+                float wf = fm_sinf(flt * (1.35f + 1.65f * pad_grit));
+                float dg = (fm_tanhf((flt + 0.14f * pad_grit) * pad_grit_g) - pad_grit_dc);
+                flt = (wf * 0.44f + dg * 0.56f) * 0.78f;
+            } else if (ares) {
+                /* Subtle warm tape saturation for TRON: Ares elegy/ambient scenes */
+                flt = (fm_tanhf((flt + 0.10f * pad_grit) * pad_grit_g) - pad_grit_dc) * 0.84f;
+            } else if (eng == ENG_CHIP_ARCADE) {
+                /* 5-bit staircase quantization for authentic 1982 arcade character */
+                float q = fm_floorf(flt * 12.0f + 0.5f) * (1.0f / 12.0f);
                 flt = flt * (1.0f - pad_qmix) + q * pad_qmix;
             }
             sig = flt * env * pump_gain;
@@ -1657,15 +1825,19 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         float dt_saw = bass.freq * (1.0f / EN_SR);
         float dt_sub = dt_saw * 0.5f;
         float drv = (float)par[P_DRIVE] * 0.01f;
-        float bcut = (105.0f + 720.0f * drv + 680.0f * bass.fenv * (0.4f + 0.6f * sm_cutoff));
+        float bcut = (eng == ENG_LEGACY_ELECTRO)
+                   ? (95.0f + 620.0f * drv + 1600.0f * bass.fenv * bass.fenv * (0.4f + 0.6f * sm_cutoff))
+                   : (105.0f + 720.0f * drv + 680.0f * bass.fenv * (0.4f + 0.6f * sm_cutoff));
         if (bcut > 4200.0f) bcut = 4200.0f;
         float g_b = fm_tanf(FM_PI * bcut * (1.0f / EN_SR));
-        float k_b = 1.45f - 0.65f * drv;
-        float drv_g = ares ? (1.55f + 3.2f * drv) : (1.15f + 2.4f * drv);
+        float k_b = (eng == ENG_LEGACY_ELECTRO) ? fm_clampf(1.20f - 0.82f * drv, 0.38f, 1.25f)
+                                                : (1.45f - 0.65f * drv);
+        float drv_g = (eng == ENG_ARES_INDUSTRIAL) ? (1.85f + 3.4f * drv)
+                    : (ares ? (1.35f + 2.2f * drv) : (1.15f + 2.4f * drv));
         float bass_dc = ares ? fm_tanhf(0.12f * drv * drv_g) : 0.0f;
-        float batt_c = intro ? 0.0018f : 0.006f;
+        float batt_c = intro ? 0.0018f : ((eng == ENG_LEGACY_ELECTRO || eng == ENG_CHIP_ARCADE) ? 0.018f : 0.006f);
         float brel_c = 0.00032f;
-        float fdec = 0.99965f;
+        float fdec = (eng == ENG_LEGACY_ELECTRO) ? 0.99942f : 0.99965f;
         float phs = bass.ph_sub, phw = bass.ph_saw, env = bass.env, fenv = bass.fenv;
         float bg = sm_bass * 0.58f;
         int bgate = bass.gate;
@@ -1673,23 +1845,42 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             float sub, saw, mix, x;
             env += ((bgate ? 1.0f : 0.0f) - env) * (bgate ? batt_c : brel_c);
             fenv *= fdec;
-            if (is_82) {
+            if (eng == ENG_CHIP_ARCADE) {
                 /* Classic 4-bit stepped NES triangle sub + crunchy 25% pulse */
                 float tri = 4.0f * fm_fabsf(phs - 0.5f) - 1.0f;
                 sub = fm_floorf(tri * 7.5f + 0.5f) * (1.0f / 7.5f);
                 saw = (phw < 0.25f ? 0.85f : -0.85f) + poly_blep(phw, dt_saw)
                     - poly_blep(phw < 0.25f ? phw + 0.75f : phw - 0.25f, dt_saw);
+            } else if (eng == ENG_CARLOS_ORGAN) {
+                /* Warm Moog triangle + hollow octave square */
+                sub = 4.0f * fm_fabsf(phs - 0.5f) - 1.0f;
+                saw = (phw < 0.50f ? 0.75f : -0.75f) + poly_blep(phw, dt_saw)
+                    - poly_blep(phw < 0.50f ? phw + 0.50f : phw - 0.50f, dt_saw);
+            } else if (eng == ENG_MCP_RINGMOD) {
+                /* Deep MCP square sub + dark ring-mod growl */
+                sub = (phs < 0.5f ? 0.78f : -0.78f);
+                saw = ((2.0f * phw - 1.0f) - poly_blep(phw, dt_saw)) * (0.65f + 0.35f * fm_sin_turns(phs * 2.0f));
+            } else if (eng == ENG_LEGACY_STRINGS || eng == ENG_ARES_ELEGY) {
+                /* Clean deep contrabass / sine sub without harsh grit */
+                sub = fm_sin_turns(phs);
+                saw = (4.0f * fm_fabsf(phw - 0.5f) - 1.0f) * 0.55f;
             } else {
                 sub = fm_sin_turns(phs);
-                if (ares) sub = sub * 0.74f + (phs < 0.5f ? 0.26f : -0.26f);
+                if (eng == ENG_ARES_INDUSTRIAL) sub = sub * 0.68f + (phs < 0.5f ? 0.32f : -0.32f);
                 saw = (2.0f * phw - 1.0f) - poly_blep(phw, dt_saw);
             }
             phs += dt_sub; if (phs >= 1.0f) phs -= 1.0f;
             phw += dt_saw; if (phw >= 1.0f) phw -= 1.0f;
             saw = svf_lp(&bass.lp, saw, g_b, k_b);
             mix = sub * 0.68f + saw * (0.42f + 0.48f * drv);
-            x = (ares ? (fm_tanhf((mix + 0.12f * drv) * drv_g) - bass_dc) * 0.92f
-                      : fm_tanhf(mix * drv_g)) * env * bg * (0.55f + 0.45f * pump_gain);
+            if (eng == ENG_ARES_INDUSTRIAL) {
+                float wf = fm_sinf(mix * (1.25f + 1.45f * drv));
+                float dg = fm_tanhf((mix + 0.12f * drv) * drv_g) - bass_dc;
+                x = (wf * 0.32f + dg * 0.68f) * 0.90f * env * bg * (0.55f + 0.45f * pump_gain);
+            } else {
+                x = (ares ? (fm_tanhf((mix + 0.12f * drv) * drv_g) - bass_dc) * 0.92f
+                          : fm_tanhf(mix * drv_g)) * env * bg * (0.55f + 0.45f * pump_gain);
+            }
             dryl[j] += x;
             dryr[j] += x;
             revsend[j] += x * (intro ? 0.14f : 0.09f);
@@ -1732,7 +1923,17 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             }
             env += ((arp.gate ? 1.0f : 0.0f) - env) * (arp.gate ? (intro ? 0.018f : 0.08f) : rel_a);
             fenv *= fdec;
-            if (is_82) {
+            if (arp.trill_cnt > 0u) {
+                if (--arp.trill_cnt == 0u) {
+                    arp.trill_idx = (uint8_t)((arp.trill_idx + 1u) % 3u);
+                    dt1 = arp.trill_f[arp.trill_idx] * (1.0f / EN_SR);
+                    dt2 = dt1 * (1.0f + 0.0045f + 0.004f * sm_detune);
+                    dtfm = dt1 * 2.0f;
+                    if (dtfm > 0.45f) dtfm = 0.45f;
+                    arp.trill_cnt = 960u;
+                }
+            }
+            if (eng == ENG_CHIP_ARCADE) {
                 /* Authentic 1982 arcade 12.5%..25% chiptune pulse + binary octave ping */
                 float p1 = (ph1 < arp_pw ? 0.82f : -0.82f) + poly_blep(ph1, dt1)
                          - poly_blep(ph1 < arp_pw ? ph1 + (1.0f - arp_pw) : ph1 - arp_pw, dt1);
@@ -1746,6 +1947,30 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
                 float q8 = fm_floorf(x * 8.0f + 0.5f) * 0.125f;
                 x = x * 0.45f + q8 * 0.55f;
                 x = fm_tanhf(x * 1.25f) * env;
+            } else if (eng == ENG_CARLOS_ORGAN) {
+                /* Clean Crumar GDS digital harmonic chime */
+                float c1 = fm_sin_turns(ph1) + 0.45f * fm_sin_turns(ph1 * 2.0f);
+                ping = fm_sin_turns(phfm + 0.25f * fenv * fm_sin_turns(phfm * 2.0f)) * fenv * fenv * fm_amt;
+                ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+                ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
+                phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
+                x = (c1 * 0.48f + ping * 0.42f) * env;
+            } else if (eng == ENG_MCP_RINGMOD) {
+                /* Hollow robotic ring-mod mainframe pulse */
+                float sq0 = (ph1 < 0.5f ? 0.75f : -0.75f);
+                float rm = sq0 * fm_sin_turns(ph2 * 1.498f);
+                ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+                ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
+                phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
+                x = fm_tanhf(svf_lp(&arp.lp, rm * 0.85f + sq0 * 0.25f, g_a, k_a) * 1.35f) * env;
+            } else if (eng == ENG_ARES_ELEGY || eng == ENG_LEGACY_STRINGS) {
+                /* Gentle crystalline harp / celesta arpeggio */
+                float tri = 4.0f * fm_fabsf(ph1 - 0.5f) - 1.0f;
+                float s0 = fm_sin_turns(ph1);
+                ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+                ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
+                phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
+                x = svf_lp(&arp.lp, s0 * 0.58f + tri * 0.42f, g_a, k_a) * env;
             } else {
                 s1 = (2.0f * ph1 - 1.0f) - poly_blep(ph1, dt1);
                 s2 = (2.0f * ph2 - 1.0f) - poly_blep(ph2, dt2);
@@ -1755,7 +1980,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
                 ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
                 phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
 
-                x = svf_lp(&arp.lp, ares ? (s1 * 0.30f + s2 * 0.25f + sq * 0.50f) : (s1 * 0.42f + s2 * 0.35f + sq * 0.28f), g_a, k_a) + ping * 0.35f;
+                x = svf_lp(&arp.lp, (eng == ENG_ARES_INDUSTRIAL) ? (s1 * 0.30f + s2 * 0.25f + sq * 0.50f)
+                                                               : (s1 * 0.42f + s2 * 0.35f + sq * 0.28f), g_a, k_a) + ping * 0.35f;
                 x = fm_tanhf(x * arp_drv) * env;
             }
             dryl[j] += x * al;
@@ -1782,8 +2008,14 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         for (j = 0; j < n; j++) {
             float m = fm_sin_turns(phm) * menv * fm_idx;
             float x = fm_sin_turns(phc + m) * env;
-            if (is_82)
+            if (eng == ENG_CHIP_ARCADE) {
+                /* 1982 Space Paranoids / Bit laser downward pitch chirp + 4-bit crunch */
+                dtc *= 0.99995f;
+                dtm *= 0.99995f;
+                x = fm_floorf(x * 5.0f + 0.5f) * 0.20f;
+            } else if (is_82) {
                 x = fm_floorf(x * 6.0f + 0.5f) * (1.0f / 6.0f);
+            }
             phc += dtc; if (phc >= 1.0f) phc -= 1.0f;
             phm += dtm; if (phm >= 1.0f) phm -= 1.0f;
             env *= spk_dec;  /* ~2.5 s crystal glass decay (snappier on 1982 Bit blips) */
@@ -1794,8 +2026,57 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             dlysend_r[j] += x * sr * 0.95f;
             revsend[j] += x * spk_lvl * 1.15f; /* bathed in Digital Cathedral! */
         }
-        sv->ph_c = phc; sv->ph_m = phm; sv->env = env; sv->mod_env = menv;
+        sv->ph_c = phc; sv->ph_m = phm; sv->dt_c = dtc; sv->dt_m = dtm;
+        sv->env = env; sv->mod_env = menv;
         if (env < 0.0005f) sv->on = 0;
+    }
+
+    /* ---- LAYER 4.5: OPTIONAL SYNTHESIZED MICRO-PERCUSSION (ZERO SAMPLES) ---- */
+    if (perc.k_env > 0.0008f || perc.n_env > 0.0008f) {
+        int pmode = SCENES[cur_scene].perc_mode;
+        float k_dec = (pmode == PERC_8BIT) ? 0.9989f : (pmode == PERC_ELECTRO ? 0.99925f : 0.99905f);
+        float n_dec = perc.is_snare ? (pmode == PERC_INDUSTRIAL ? 0.9988f : 0.9986f) : 0.9974f;
+        for (j = 0; j < n; j++) {
+            float pm = 0.0f;
+            if (perc.k_env > 0.0008f) {
+                float kf = perc.k_freq;
+                if (kf > 40.0f) perc.k_freq -= (pmode == PERC_8BIT ? 0.058f : 0.042f);
+                perc.k_ph += kf * (1.0f / EN_SR);
+                if (perc.k_ph >= 1.0f) perc.k_ph -= 1.0f;
+                float kw = fm_sin_turns(perc.k_ph);
+                if (pmode == PERC_8BIT) {
+                    float tri = 4.0f * fm_fabsf(perc.k_ph - 0.5f) - 1.0f;
+                    kw = fm_floorf(tri * 6.0f + 0.5f) * (1.0f / 6.0f);
+                } else if (pmode == PERC_INDUSTRIAL) {
+                    kw = fm_tanhf(kw * 2.8f);
+                } else {
+                    kw = fm_tanhf(kw * 1.45f);
+                }
+                pm += kw * perc.k_env * perc.k_gain;
+                perc.k_env *= k_dec;
+            }
+            if (perc.n_env > 0.0008f) {
+                /* 15-bit LFSR noise (zero stdlib cost, pure 8-bit/industrial grit) */
+                uint32_t bit = ((perc.lfsr >> 0) ^ (perc.lfsr >> 1)) & 1u;
+                perc.lfsr = (perc.lfsr >> 1) | (bit << 14);
+                float wn = (perc.lfsr & 1u) ? 1.0f : -1.0f;
+                float hp = wn - perc.n_hp_x + 0.78f * perc.n_hp_y;
+                perc.n_hp_x = wn;
+                perc.n_hp_y = safe_f(hp);
+                float ns = perc.n_hp_y * 0.65f;
+                if (perc.is_snare && pmode == PERC_INDUSTRIAL) {
+                    perc.n_ph += perc.n_tone * (1.0f / EN_SR);
+                    if (perc.n_ph >= 1.0f) perc.n_ph -= 1.0f;
+                    ns += fm_sin_turns(perc.n_ph) * 0.55f;
+                }
+                pm += ns * perc.n_env * perc.n_gain;
+                perc.n_env *= n_dec;
+            }
+            dryl[j] += pm;
+            dryr[j] += pm;
+            if (pmode == PERC_INDUSTRIAL && perc.is_snare)
+                revsend[j] += pm * 0.14f;
+        }
     }
 
     /* ---- LAYER 5: DIGITAL CATHEDRAL (Chorus -> Ping-Pong Delay -> Shimmer Plate) ---- */
