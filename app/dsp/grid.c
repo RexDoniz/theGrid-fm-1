@@ -137,42 +137,79 @@ static const struct {
     uint8_t introspective;
     uint8_t pedal_bass;
     uint8_t spark_prob;
+    uint8_t ares;            /* 0 = TRON: Legacy (Cyan/Amber), 1 = TRON: Ares / NIN (Laser Red/Steel) */
 } SCENES[EN_NSCENES] = {
+    /* ============================ BANK 1: TRON: LEGACY (01-08) ============================ */
     /* 01 THE GRID: Iconic majestic D minor CS-80 brass opening with deep pedal & slow rising tension */
     {"THE GRID",
      {56, 52, 70, 58,  84, 58, 76, 0,  4, 48, 60,  80, 46, 36, 40,  94,  2, 0, 1,  64, 48, 1, 44,  0, 1, 0},
-     {0, 0, 5, 3,  0, 6, 5, 4}, {3, 1, 2, 1,  0, 1, 2, 3}, 0, 0, 42},
+     {0, 0, 5, 3,  0, 6, 5, 4}, {3, 1, 2, 1,  0, 1, 2, 3}, 0, 0, 42, 0},
     /* 02 SOLAR SAILER: Tear-jerking introspective F#m strings, pedal bass, slow breathing swells, crystal sparks */
     {"SOLAR SAILER",
      {44, 24, 90, 72,  88, 82, 92, 1,  0, 74, 40,  72, 20, 66, 22,  70,  6, 0, 1,  78, 60, 3, 82,  0, 1, 0},
-     {0, 3, 5, 0,  2, 3, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 1, 1, 88},
+     {0, 3, 5, 0,  2, 3, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 1, 1, 88, 0},
     /* 03 SON OF FLYNN: Hypnotic Berlin-school 16th-note pulse, dotted-8th ping-pong, driving bass pump */
     {"SON OF FLYNN",
      {64, 86, 58, 50,  62, 36, 58, 0,  4, 42, 78,  78, 54, 20, 66, 118,  2, 1, 1,  56, 66, 1, 30,  0, 1, 0},
-     {0, 6, 3, 5,  0, 2, 6, 4}, {0, 1, 2, 1,  3, 2, 1, 0}, 0, 0, 34},
+     {0, 6, 3, 5,  0, 2, 6, 4}, {0, 1, 2, 1,  3, 2, 1, 0}, 0, 0, 34, 0},
     /* 04 LIGHT CYCLE: High-octane Derezzed chase in E Phrygian, razor resonance, fierce saturated bass */
     {"LIGHT CYCLE",
      {76, 92, 46, 74,  68, 22, 44, 0,  5, 34, 88,  88, 80, 16, 78, 126,  4, 2, 1,  48, 46, 0, 18,  0, 1, 0},
-     {0, 1, 0, 5,  6, 1, 4, 0}, {3, 0, 3, 2,  1, 0, 3, 3}, 0, 0, 15},
+     {0, 1, 0, 5,  6, 1, 4, 0}, {3, 0, 3, 2,  1, 0, 3, 3}, 0, 0, 15, 0},
     /* 05 ENCOM: Crisp mainframe cybernetics, crystalline harmonic pings, wide Juno stereo field */
     {"ENCOM",
      {60, 76, 68, 54,  68, 48, 68, 1,  2, 56, 72,  66, 34, 26, 46, 108,  9, 0, 1,  76, 60, 1, 56,  0, 1, 0},
-     {0, 2, 5, 4,  0, 3, 6, 4}, {1, 2, 1, 0,  2, 1, 2, 3}, 0, 0, 64},
+     {0, 2, 5, 4,  0, 3, 6, 4}, {1, 2, 1, 0,  2, 1, 2, 3}, 0, 0, 64, 0},
     /* 06 OUTLANDS: Vast dark brooding wasteland, deep ominous cello/brass swells, cavernous reverberation */
     {"OUTLANDS",
      {34, 18, 88, 70,  88, 80, 90, 0,  3, 68, 34,  90, 58, 74, 26,  76,  0, 3, 1,  62, 54, 4, 52,  0, 1, 0},
-     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 1, 3, 2,  1, 2, 3, 3}, 1, 1, 58},
+     {0, 5, 0, 6,  3, 5, 4, 0}, {3, 1, 3, 2,  1, 2, 3, 3}, 1, 1, 58, 0},
     /* 07 SEA OF SIM: Weightless meditative glass cathedral in Eb Lydian, maximum shimmer & floating sparks */
     {"SEA OF SIM",
      {48, 30, 94, 78,  90, 88, 95, 1,  0, 78, 44,  54, 14, 72, 18,  64,  3, 4, 1,  84, 66, 4, 92,  0, 1, 0},
-     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 2,  3, 1, 2, 1}, 1, 1, 95},
+     {0, 4, 1, 5,  0, 2, 4, 0}, {1, 2, 1, 2,  3, 1, 2, 1}, 1, 1, 95, 0},
     /* 08 FLYNN LIVES: Glorious emotional sunrise climax in G Lydian, soaring brass & sparkling arpeggios */
     {"FLYNN LIVES",
      {72, 66, 78, 70,  90, 58, 82, 0,  4, 54, 68,  78, 42, 30, 48, 102,  7, 4, 1,  72, 54, 1, 72,  0, 1, 0},
-     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 76},
+     {0, 4, 5, 3,  0, 1, 4, 0}, {1, 0, 2, 1,  3, 2, 1, 1}, 0, 0, 76, 0},
+
+    /* ===================== BANK 2: TRON: ARES / NINE INCH NAILS (09-16) ===================== */
+    /* 09 ARES PROTOCOL: Industrial C# Phrygian assault, fuzz sub-bass, metallic square pulse */
+    {"ARES PROTOCOL",
+     {66, 84, 54, 62,  76, 26, 52, 0,  4, 38, 86,  90, 86, 22, 72,  122,  1, 2, 1,  50, 52, 1, 34,  0, 1, 0},
+     {0, 1, 0, 5,  0, 1, 4, 1}, {3, 0, 3, 2,  3, 0, 1, 0}, 0, 0, 32, 1},
+    /* 10 DILLINGER: Brooding Reznor/Ross F minor dread, crushing sub-pedal, suffocating filter sweep */
+    {"DILLINGER",
+     {38, 42, 72, 68,  86, 62, 78, 0,  1, 56, 48,  92, 72, 58, 42,   86,  5, 0, 1,  62, 56, 2, 46,  0, 1, 0},
+     {0, 0, 5, 4,  0, 6, 3, 4}, {3, 1, 2, 3,  3, 2, 1, 3}, 0, 1, 48, 1},
+    /* 11 RED GRID: Relentless 132 BPM laser chase in D Phrygian, razor DEREZZ & brutal diode drive */
+    {"RED GRID",
+     {78, 94, 42, 70,  70, 18, 40, 0,  5, 32, 92,  90, 94, 14, 82,  132,  2, 2, 1,  44, 48, 0, 22,  0, 1, 0},
+     {0, 1, 6, 1,  0, 5, 4, 1}, {3, 0, 3, 0,  3, 2, 0, 3}, 0, 0, 24, 1},
+    /* 12 GHOST IN CODE: Melancholic industrial elegy (A Warm Place / Hurt) in A HarmMin, iron chimes */
+    {"GHOST IN CODE",
+     {42, 22, 92, 76,  88, 84, 94, 1,  0, 74, 38,  70, 36, 70, 24,   68,  9, 3, 1,  78, 62, 3, 78,  0, 1, 0},
+     {0, 5, 3, 4,  0, 6, 5, 4}, {1, 2, 1, 3,  2, 1, 2, 3}, 1, 1, 90, 1},
+    /* 13 ZERO DAY: Cold mechanical mainframe intrusion in E Phrygian, hypnotic octave machine pulse */
+    {"ZERO DAY",
+     {58, 84, 58, 56,  72, 32, 56, 0,  3, 40, 82,  86, 78, 24, 64,  114,  4, 2, 1,  54, 64, 1, 38,  0, 1, 0},
+     {0, 1, 0, 6,  5, 1, 4, 0}, {0, 3, 1, 2,  3, 0, 2, 3}, 0, 1, 42, 1},
+    /* 14 BLACK ICE: Vast abyssal G minor drone, wide detuned industrial strings & dark cavernous tank */
+    {"BLACK ICE",
+     {40, 26, 90, 86,  90, 88, 94, 1,  2, 70, 42,  82, 48, 78, 28,   74,  7, 0, 1,  84, 64, 4, 82,  0, 1, 0},
+     {0, 3, 5, 2,  0, 6, 4, 0}, {2, 1, 3, 2,  1, 2, 3, 1}, 1, 1, 86, 1},
+    /* 15 MACHINE GOD: Monolithic B Phrygian wall-of-sound, maximum overdrive & huge crimson cathedral */
+    {"MACHINE GOD",
+     {68, 88, 76, 74,  88, 38, 70, 0,  4, 44, 84,  94, 92, 26, 74,  126, 11, 2, 1,  60, 56, 1, 62,  0, 1, 0},
+     {0, 1, 5, 4,  0, 6, 1, 4}, {3, 0, 2, 3,  3, 1, 0, 3}, 0, 0, 50, 1},
+    /* 16 RED SUNRISE: Cathartic apocalyptic finale in C HarmMin, soaring saturated brass & iron shimmer */
+    {"RED SUNRISE",
+     {72, 68, 86, 76,  92, 60, 88, 0,  2, 54, 72,  82, 64, 34, 52,   98,  0, 3, 1,  78, 58, 1, 84,  0, 1, 0},
+     {0, 5, 3, 6,  0, 5, 4, 0}, {1, 2, 1, 3,  2, 1, 3, 1}, 0, 0, 78, 1},
 };
 
 const char *en_scene_name(int i) { return SCENES[(unsigned)i < EN_NSCENES ? i : 0].name; }
+int en_scene_theme(int i) { return (int)SCENES[(unsigned)i < EN_NSCENES ? i : 0].ares; }
 
 void en_scene(int i, int16_t *par, uint16_t *pool)
 {
@@ -667,7 +704,7 @@ static inline void reverb_step(float in, float *ol, float *or_)
         pl_lfo_s = fm_clampf(s, -1.0f, 1.0f);
         pl_lfo_c = fm_clampf(c, -1.0f, 1.0f);
     }
-    damp = en_frozen ? 0.92f : (0.34f + 0.46f * sm_shim);
+    damp = en_frozen ? 0.92f : (SCENES[cur_scene].ares ? (0.24f + 0.34f * sm_shim) : (0.34f + 0.46f * sm_shim));
     a = allpass_mod(&dl[L_APL], (float)DS(672) + (float)EXC * pl_lfo_s, x + pl_decay * fb_l, -0.7f);
     push(&dl[L_D1L], a);
     b = tap(&dl[L_D1L], DS(4453));
@@ -716,16 +753,25 @@ static void fx_clear(void)
 /* ------------------------------------------- Data Sparks (crystal FM) --- */
 static void trigger_spark(int midi_note)
 {
+    int ares = SCENES[cur_scene].ares;
     spark_v_t *v = &spk[spk_rr];
     spk_rr = (spk_rr + 1) % NSPK;
-    while (midi_note < 72) midi_note += 12;
-    while (midi_note > 96) midi_note -= 12;
+    if (ares) {
+        while (midi_note < 60) midi_note += 12;
+        while (midi_note > 84) midi_note -= 12;
+    } else {
+        while (midi_note < 72) midi_note += 12;
+        while (midi_note > 96) midi_note -= 12;
+    }
     float f = m2f((float)midi_note);
     v->ph_c = 0.0f;
     v->ph_m = 0.0f;
     v->dt_c = f * (1.0f / EN_SR);
-    /* Glassy crystalline ratio (2.0 or 3.01 for delicate celesta/bell halo) */
-    v->dt_m = v->dt_c * ((frand() > 0.45f) ? 2.0f : 3.005f);
+    /* Legacy: glassy celesta/bell (2.0 / 3.005); Ares/NIN: haunting iron/metallic inharmonics */
+    if (ares)
+        v->dt_m = v->dt_c * ((frand() > 0.45f) ? 1.414f : 2.756f);
+    else
+        v->dt_m = v->dt_c * ((frand() > 0.45f) ? 2.0f : 3.005f);
     if (v->dt_m > 0.45f) v->dt_m = 0.45f;
     v->env = 1.0f;
     v->mod_env = 1.0f;
@@ -1457,6 +1503,10 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     float fbloom_c = 1.0f - fm_expf(-1.0f / ((0.08f + att_s * 0.95f) * EN_SR));
     float det_spread = 0.0014f + 0.0120f * sm_detune * sm_detune;
     int is_strings = par[P_PADCOLOR] != 0;
+    int ares = SCENES[cur_scene].ares;
+    float pad_grit = ares ? (0.25f + 0.75f * ((float)par[P_DRIVE] * 0.01f)) : 0.0f;
+    float pad_grit_g = 1.0f + 1.35f * pad_grit;
+    float pad_grit_dc = ares ? fm_tanhf(0.14f * pad_grit * pad_grit_g) : 0.0f;
     float base_cut_hz = 155.0f * fm_exp2f(sm_cutoff * 6.0f + lfo * mod_amt * 0.50f + tide * (intro ? 0.42f : 0.18f));
     float pad_k = is_strings ? 1.50f : (1.72f - 0.85f * sm_detune * 0.5f - 0.42f * (float)par[P_DRIVE] * 0.01f);
     if (pad_k < 0.58f) pad_k = 0.58f;
@@ -1484,7 +1534,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         pv->vib_ph += (is_strings ? 4.8f : 3.9f) * ((float)n / EN_SR);
         if (pv->vib_ph >= 1.0f) pv->vib_ph -= 1.0f;
         float vib_amt = (is_strings ? 0.0032f : 0.0018f) * pv->fenv * pv->fenv * (0.35f + 0.65f * mod_amt);
-        float pitch_mod = 1.0f + fm_sin_turns(pv->drift_ph) * (0.0018f + 0.0024f * sm_detune)
+        float drift_mul = ares ? 1.55f : 1.0f;
+        float pitch_mod = 1.0f + fm_sin_turns(pv->drift_ph) * (0.0018f + 0.0024f * sm_detune) * drift_mul
                                + fm_sin_turns(pv->vib_ph) * vib_amt;
 
         pv->freq += (pv->freq_t - pv->freq) * (intro ? 0.022f : 0.048f);
@@ -1497,8 +1548,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         float cut_v = base_cut_hz * (0.52f + 2.65f * pv->fenv * (is_strings ? 0.85f : 1.18f));
         if (cut_v > 14200.0f) cut_v = 14200.0f;
         float g_lp = fm_tanf(FM_PI * cut_v * (1.0f / EN_SR));
-        float g_f1 = is_strings ? fm_tanf(FM_PI * 620.0f * (1.0f / EN_SR)) : 0.0f;
-        float g_f2 = is_strings ? fm_tanf(FM_PI * (1950.0f + 500.0f * sm_cutoff) * (1.0f / EN_SR)) : 0.0f;
+        float g_f1 = is_strings ? fm_tanf(FM_PI * (ares ? 440.0f : 620.0f) * (1.0f / EN_SR)) : 0.0f;
+        float g_f2 = is_strings ? fm_tanf(FM_PI * ((ares ? 1450.0f : 1950.0f) + 500.0f * sm_cutoff) * (1.0f / EN_SR)) : 0.0f;
 
         float ph0 = pv->ph[0], ph1 = pv->ph[1], ph2 = pv->ph[2], pho = pv->ph_oct;
         float env = pv->env, fenv = pv->fenv;
@@ -1529,6 +1580,10 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
                 float b2 = svf_bp(&pv->form2, flt, g_f2, 0.95f);
                 flt = flt * 0.68f + b1 * 0.28f + b2 * 0.26f;
             }
+            if (ares) {
+                /* DC-balanced asymmetric tape/diode grit for TRON: Ares industrial warmth */
+                flt = (fm_tanhf((flt + 0.14f * pad_grit) * pad_grit_g) - pad_grit_dc) * 0.78f;
+            }
             sig = flt * env * pump_gain;
             padl[j] += (sig + st_bias * env * 0.35f) * gl;
             padr[j] += (sig - st_bias * env * 0.35f) * gr;
@@ -1552,7 +1607,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         if (bcut > 4200.0f) bcut = 4200.0f;
         float g_b = fm_tanf(FM_PI * bcut * (1.0f / EN_SR));
         float k_b = 1.45f - 0.65f * drv;
-        float drv_g = 1.15f + 2.4f * drv;
+        float drv_g = ares ? (1.55f + 3.2f * drv) : (1.15f + 2.4f * drv);
+        float bass_dc = ares ? fm_tanhf(0.12f * drv * drv_g) : 0.0f;
         float batt_c = intro ? 0.0018f : 0.006f;
         float brel_c = 0.00032f;
         float fdec = 0.99965f;
@@ -1560,15 +1616,18 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         float bg = sm_bass * 0.58f;
         int bgate = bass.gate;
         for (j = 0; j < n; j++) {
-            float sub, saw, x;
+            float sub, saw, mix, x;
             env += ((bgate ? 1.0f : 0.0f) - env) * (bgate ? batt_c : brel_c);
             fenv *= fdec;
             sub = fm_sin_turns(phs);
+            if (ares) sub = sub * 0.74f + (phs < 0.5f ? 0.26f : -0.26f);
             saw = (2.0f * phw - 1.0f) - poly_blep(phw, dt_saw);
             phs += dt_sub; if (phs >= 1.0f) phs -= 1.0f;
             phw += dt_saw; if (phw >= 1.0f) phw -= 1.0f;
             saw = svf_lp(&bass.lp, saw, g_b, k_b);
-            x = fm_tanhf((sub * 0.68f + saw * (0.42f + 0.48f * drv)) * drv_g) * env * bg * (0.55f + 0.45f * pump_gain);
+            mix = sub * 0.68f + saw * (0.42f + 0.48f * drv);
+            x = (ares ? (fm_tanhf((mix + 0.12f * drv) * drv_g) - bass_dc) * 0.92f
+                      : fm_tanhf(mix * drv_g)) * env * bg * (0.55f + 0.45f * pump_gain);
             dryl[j] += x;
             dryr[j] += x;
             revsend[j] += x * (intro ? 0.14f : 0.09f);
@@ -1584,8 +1643,9 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         float atone = (float)par[P_ARPTONE] * 0.01f;
         float dt1 = arp.freq * (1.0f / EN_SR);
         float dt2 = dt1 * (1.0f + 0.0045f + 0.004f * sm_detune);
-        float dtfm = dt1 * 2.0f;
+        float dtfm = dt1 * (ares ? 2.71f : 2.0f);
         if (dtfm > 0.45f) dtfm = 0.45f;
+        float arp_drv = ares ? (1.55f + 0.85f * ((float)par[P_DRIVE] * 0.01f)) : 1.25f;
         float acut = (260.0f + 2200.0f * atone + 6800.0f * arp.fenv * (0.35f + 0.65f * atone));
         if (acut > 13500.0f) acut = 13500.0f;
         float g_a = fm_tanf(FM_PI * acut * (1.0f / EN_SR));
@@ -1617,8 +1677,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             ph2 += dt2; if (ph2 >= 1.0f) ph2 -= 1.0f;
             phfm += dtfm; if (phfm >= 1.0f) phfm -= 1.0f;
 
-            x = svf_lp(&arp.lp, s1 * 0.42f + s2 * 0.35f + sq * 0.28f, g_a, k_a) + ping * 0.35f;
-            x = fm_tanhf(x * 1.25f) * env;
+            x = svf_lp(&arp.lp, ares ? (s1 * 0.30f + s2 * 0.25f + sq * 0.50f) : (s1 * 0.42f + s2 * 0.35f + sq * 0.28f), g_a, k_a) + ping * 0.35f;
+            x = fm_tanhf(x * arp_drv) * env;
             dryl[j] += x * al;
             dryr[j] += x * ar;
             dlysend_l[j] += x * al * 0.88f;
@@ -1638,8 +1698,9 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         float dtc = sv->dt_c, dtm = sv->dt_m;
         float sl = (0.5f - 0.45f * sv->pan) * spk_lvl;
         float sr = (0.5f + 0.45f * sv->pan) * spk_lvl;
+        float fm_idx = ares ? 0.48f : 0.28f;
         for (j = 0; j < n; j++) {
-            float m = fm_sin_turns(phm) * menv * 0.28f;
+            float m = fm_sin_turns(phm) * menv * fm_idx;
             float x = fm_sin_turns(phc + m) * env;
             phc += dtc; if (phc >= 1.0f) phc -= 1.0f;
             phm += dtm; if (phm >= 1.0f) phm -= 1.0f;

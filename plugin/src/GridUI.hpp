@@ -82,6 +82,7 @@ private:
     int      fLastClickCtrl = -1;
     uint32_t fLastParamRev  = 0u;
     bool     fMidiRequested = false;
+    int      fBank          = 0; /* 0 = LEGACY (01-08), 1 = ARES (09-16) */
     int      fPrevPar[P_NPARAMS]{};
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GridUI)

@@ -72,15 +72,54 @@ static int project_valid(void)
     return 1;
 }
 
+/* Legacy v1 flash layout (8 scenes) for automatic zero-loss migration to v2 (16 scenes). */
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[P_NPARAMS];
+    uint16_t pool;
+    uint8_t leds;
+    uint8_t scene;
+    uint8_t rsv0[2];
+    slot_t slot[8];
+    uint8_t rsv[16];
+} project_v1_t;
+
+static int project_v1_valid(const project_v1_t *v1)
+{
+    int i;
+    if (v1->magic != PROJ_MAGIC || v1->format != 1u || v1->scene >= 8)
+        return 0;
+    if (!pool_ok(v1->pool) || !pars_ok(v1->par))
+        return 0;
+    for (i = 0; i < 8; i++)
+        if (!pool_ok(v1->slot[i].pool) || !pars_ok(v1->slot[i].par))
+            return 0;
+    return 1;
+}
+
 int project_load(void)
 {
     static project_t buf;
-    int n;
+    int n, i;
     memset(&buf, 0, sizeof buf);
     n = plat_store_load(OBJ_PROJ, &buf, sizeof buf);
     proj = buf;
     if (n >= 8 && project_valid())
         return 0;
+    if (n >= (int)sizeof(project_v1_t)) {
+        project_v1_t v1;
+        memcpy(&v1, &buf, sizeof v1);
+        if (project_v1_valid(&v1)) {
+            project_defaults();
+            for (i = 0; i < 8; i++)
+                proj.slot[i] = v1.slot[i];
+            memcpy(proj.par, v1.par, sizeof v1.par);
+            proj.pool = v1.pool;
+            proj.leds = v1.leds;
+            proj.scene = v1.scene;
+            return 0;
+        }
+    }
     project_defaults();
     return -1;
 }
